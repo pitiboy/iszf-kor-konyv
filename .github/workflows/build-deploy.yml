@@ -106,7 +106,10 @@ jobs:
         if: steps.t.outputs.ok == 'true'
         working-directory: kod
         # A tartalom a repón kívüli mappába kerül, mert a Quartz kihagyja a .gitignore-ban lévő fájlokat.
+        env:
+          BASE_URL: ${{ matrix.valtozat == 'belso' && 'iszf-kor-konyv-belso.pages.dev' || 'iszf-kor-konyv.pages.dev' }}
         run: |
+          sed -i "s|^  baseUrl: .*|  baseUrl: $BASE_URL|" quartz.config.yaml
           npx quartz build -d "$RUNNER_TEMP/tartalom-${{ matrix.valtozat }}" -o public
           n=$(find public -name '*.html' | wc -l)
           echo "HTML-oldalak: $n"
