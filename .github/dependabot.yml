@@ -1,11 +1,7 @@
+# Csak a GitHub Actions frissítései. A Quartz npm-függőségeit a Quartz-frissítéssel együtt kezeljük.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 3

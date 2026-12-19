@@ -55,6 +55,18 @@ jobs:
           repository: ${{ env.CODE_REPO }}
           path: kod
 
+      - name: Elérhető-e a tartalom?
+        id: t
+        env:
+          KEY: ${{ secrets.CONTENT_DEPLOY_KEY }}
+        run: |
+          if [ "${{ github.repository }}" = "$CONTENT_REPO" ] || [ -n "$KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Nincs CONTENT_DEPLOY_KEY titok, ezért a tartalom nélkül csak a szkripttesztek futnak. Beállítás: README, Élesítés beállítása."
+          fi
+
       - name: Tartalom letöltése (a tartalomrepóból hívva)
         if: github.repository == env.CONTENT_REPO
         uses: actions/checkout@v7
@@ -62,7 +74,7 @@ jobs:
           path: tartalom
 
       - name: Tartalom letöltése (deploy kulccsal)
-        if: github.repository != env.CONTENT_REPO
+        if: github.repository != env.CONTENT_REPO && steps.t.outputs.ok == 'true'
         uses: actions/checkout@v7
         with:
           repository: ${{ env.CONTENT_REPO }}
@@ -76,22 +88,27 @@ jobs:
           cache-dependency-path: kod/package-lock.json
 
       - name: Függőségek
+        if: steps.t.outputs.ok == 'true'
         working-directory: kod
         run: npm ci --no-audit --no-fund
 
       - name: Tartalom ellenőrzése
+        if: steps.t.outputs.ok == 'true'
         working-directory: kod
         run: node scripts/check-content.mjs ../tartalom/content
 
       - name: Tartalom előkészítése (${{ matrix.valtozat }})
+        if: steps.t.outputs.ok == 'true'
         working-directory: kod
         run: node scripts/prepare-content.mjs ../tartalom/content content ${{ matrix.valtozat }}
 
       - name: Quartz build
+        if: steps.t.outputs.ok == 'true'
         working-directory: kod
         run: npx quartz build -o public
 
       - uses: actions/upload-artifact@v7
+        if: steps.t.outputs.ok == 'true'
         with:
           name: oldal-${{ matrix.valtozat }}
           path: kod/public
@@ -108,11 +125,15 @@ jobs:
       matrix:
         valtozat: [kulso, belso]
     steps:
-      - name: Van-e Cloudflare-titok?
+      - name: Van-e Cloudflare-titok és tartalom?
         id: cf
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: echo "ok=$([ -n "$TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          KEY: ${{ secrets.CONTENT_DEPLOY_KEY }}
+        run: |
+          ok=false
+          if [ -n "$TOKEN" ] && { [ "${{ github.repository }}" = "pitiboy/iszf-kor-konyv-tartalom" ] || [ -n "$KEY" ]; }; then ok=true; fi
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v8
         if: steps.cf.outputs.ok == 'true'
@@ -122,7 +143,7 @@ jobs:
 
       - name: Élesítés Cloudflare Pagesre
         if: steps.cf.outputs.ok == 'true'
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
