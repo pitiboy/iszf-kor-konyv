@@ -31,7 +31,7 @@ npm run tartalom:ellenorzes
 
 Ha a tartalom máshol van: `TARTALOM_DIR=/út/a/content npm run dev`.
 
-A `content/` mappa generált, nincs verziókezelve. Szöveget soha ne itt szerkessz.
+A build előtt a szöveg a `/tmp/iszf-tartalom-<változat>` mappába kerül (a repón kívül, mert a Quartz kihagyja a `.gitignore`-ban lévő fájlokat). Szöveget soha ne a kódrepóban szerkessz.
 
 ## Szerkezet
 

@@ -16,7 +16,7 @@ Sorrend, amikor megoldást keresel:
 
 Minden változtatás után:
 - `node --test scripts/*.test.mjs`
-- mindkét változat buildje (`npm run tartalom:belso`, `npm run tartalom:kulso`, utána `npx quartz build -o /tmp/...`)
+- mindkét változat buildje (`npm run tartalom:belso`, `npm run tartalom:kulso`, utána `npx quartz build -d /tmp/iszf-tartalom-<változat> -o /tmp/...`)
 - nézd át a build kimenetét: figyelmeztetés nem maradhat
 
 Soha:

@@ -17,11 +17,11 @@
     "test": "tsx --test",
     "install-plugins": "npx tsx ./quartz/plugins/loader/install-plugins.ts",
     "prebuild": "npm run install-plugins",
-    "tartalom:belso": "node scripts/prepare-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content} content belso",
-    "tartalom:kulso": "node scripts/prepare-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content} content kulso",
+    "tartalom:belso": "node scripts/prepare-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content} /tmp/iszf-tartalom-belso belso",
+    "tartalom:kulso": "node scripts/prepare-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content} /tmp/iszf-tartalom-kulso kulso",
     "tartalom:ellenorzes": "node scripts/check-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content}",
-    "dev": "npm run tartalom:belso && npx quartz build --serve",
-    "dev:kulso": "npm run tartalom:kulso && npx quartz build --serve"
+    "dev": "npm run tartalom:belso && npx quartz build -d /tmp/iszf-tartalom-belso --serve",
+    "dev:kulso": "npm run tartalom:kulso && npx quartz build -d /tmp/iszf-tartalom-kulso --serve"
   },
   "engines": {
     "npm": ">=10.9.2",

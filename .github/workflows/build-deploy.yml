@@ -100,12 +100,17 @@ jobs:
       - name: Tartalom előkészítése (${{ matrix.valtozat }})
         if: steps.t.outputs.ok == 'true'
         working-directory: kod
-        run: node scripts/prepare-content.mjs ../tartalom/content content ${{ matrix.valtozat }}
+        run: node scripts/prepare-content.mjs ../tartalom/content "$RUNNER_TEMP/tartalom-${{ matrix.valtozat }}" ${{ matrix.valtozat }}
 
       - name: Quartz build
         if: steps.t.outputs.ok == 'true'
         working-directory: kod
-        run: npx quartz build -o public
+        # A tartalom a repón kívüli mappába kerül, mert a Quartz kihagyja a .gitignore-ban lévő fájlokat.
+        run: |
+          npx quartz build -d "$RUNNER_TEMP/tartalom-${{ matrix.valtozat }}" -o public
+          n=$(find public -name '*.html' | wc -l)
+          echo "HTML-oldalak: $n"
+          if [ "$n" -lt 50 ]; then echo "::error::Gyanúsan kevés oldal készült ($n), a tartalom valószínűleg nem került be."; exit 1; fi
 
       - uses: actions/upload-artifact@v7
         if: steps.t.outputs.ok == 'true'

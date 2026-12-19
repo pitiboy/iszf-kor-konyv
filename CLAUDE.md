@@ -23,9 +23,10 @@ Ez a repó a könyv weboldalának kódja. A szöveg **nem itt** van, hanem a pri
   ```bash
   node --test scripts/*.test.mjs
   npm run tartalom:ellenorzes        # ha a tartalomrepó mellette van
-  npm run tartalom:belso && npx quartz build -o /tmp/public-belso
-  npm run tartalom:kulso && npx quartz build -o /tmp/public-kulso
+  npm run tartalom:belso && npx quartz build -d /tmp/iszf-tartalom-belso -o /tmp/public-belso
+  npm run tartalom:kulso && npx quartz build -d /tmp/iszf-tartalom-kulso -o /tmp/public-kulso
   ```
+- A tartalom mindig a repón **kívüli** mappába kerül (`/tmp/iszf-tartalom-*`), mert a Quartz kihagyja a `.gitignore`-ban szereplő fájlokat; a `content/` mappából 0 oldal épülne.
 - A build figyelmeztetéseit (pl. „Multiple source files produced the same URL slug”) hibának tekintsd.
 
 ## Feladatkezelés
