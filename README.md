@@ -44,7 +44,7 @@ A `content/` mappa generált, nincs verziókezelve. Szöveget soha ne itt szerke
 ## Élesítés beállítása (egyszer)
 
 1. **Deploy kulcs a tartalomhoz.** `ssh-keygen -t ed25519 -f tartalom_deploy -N ""`. A `tartalom_deploy.pub` megy a tartalomrepó *Settings → Deploy keys* részébe, írási jog **nélkül**. A `tartalom_deploy` privát fele ennek a repónak a `CONTENT_DEPLOY_KEY` titka lesz.
-2. **Cloudflare.** Két Pages projekt (Direct Upload): `iszf-kor-konyv` és `iszf-kor-konyv-belso`. API token *Cloudflare Pages: Edit* joggal. Mindkét repóban titokként: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+2. **Cloudflare.** API token *Account → Cloudflare Pages → Edit* joggal. A két Pages projektet (`iszf-kor-konyv`, `iszf-kor-konyv-belso`) az első élesítés magától létrehozza. Mindkét repóban titokként: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 3. **Cloudflare Access.** Zero Trust → Access → Applications: a `iszf-kor-konyv-belso.pages.dev` (és az előnézeti `*.iszf-kor-konyv-belso.pages.dev`) elé egy alkalmazás, belépés e-mail kóddal vagy Google-lal, a megengedett címek listájával.
 4. A `quartz.config.yaml`-ban a `baseUrl` legyen a végleges cím.
 
