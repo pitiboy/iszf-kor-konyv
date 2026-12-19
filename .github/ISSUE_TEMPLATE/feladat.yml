@@ -1,0 +1,24 @@
+name: Feladat
+description: Új munka a weboldalon, az infrán vagy a tartalmon
+labels: []
+body:
+  - type: textarea
+    id: mi
+    attributes:
+      label: Mi a feladat?
+      description: Egy-két mondat, hogy mi legyen a végén másképp.
+    validations:
+      required: true
+  - type: textarea
+    id: kesz
+    attributes:
+      label: Mikor van kész?
+      description: Ellenőrizhető feltételek, pontokba szedve.
+  - type: dropdown
+    id: repo
+    attributes:
+      label: Melyik repót érinti?
+      options:
+        - kód (iszf-kor-konyv)
+        - tartalom (iszf-kor-konyv-tartalom)
+        - mindkettő

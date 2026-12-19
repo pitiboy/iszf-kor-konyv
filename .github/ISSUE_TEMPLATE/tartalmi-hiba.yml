@@ -1,0 +1,17 @@
+name: Tartalmi hiba
+description: Elgépelés, hibás hivatkozás, hiányzó lábjegyzet a könyv szövegében
+labels: ["tartalom"]
+body:
+  - type: input
+    id: hol
+    attributes:
+      label: Hol?
+      description: Az oldal címe vagy a fájl útja (pl. 11-szeretet/01-szeretet-2-magyarazat)
+    validations:
+      required: true
+  - type: textarea
+    id: mi
+    attributes:
+      label: Mi a hiba, és mi lenne helyes?
+    validations:
+      required: true

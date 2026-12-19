@@ -1,0 +1,51 @@
+// node --test scripts/*.test.mjs
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { execFileSync, spawnSync } from "node:child_process"
+
+const here = path.dirname(new URL(import.meta.url).pathname)
+
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-"))
+  const w = (rel, s) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), s) }
+  w("t/index.md", `---\ntitle: "Téma"\ntags:\n  - tema\n---\n\n# Téma\n\n- [[t/e|Egység]]\n`)
+  w("t/e.md", `---\ntitle: "Egység"\ntags:\n  - egyseg\n---\n\n# Egység\n\nTéma: [[t/index|Téma]]\n\n## A három réteg\n\n- Megnyilatkozás: [[t/e-1-megnyilatkozas|Megnyilatkozás]]\n- Magyarázat: [[t/e-2-magyarazat|Magyarázat]]\n- Tömör ontológia: [[t/e-3-tomor-ontologia|Tömör ontológia]]\n\nKövetkező egység: [[t/index|Téma]]\n`)
+  const layer = (n, label, extra = "") => `---\ntitle: "Egység – ${label}"\n---\n\n# Egység – ${label}\n\n${label} szövege${extra}.\n\n---\nEgység: [[t/e|Egység]] · Másik réteg: [[t/e-1-megnyilatkozas|M]] · [[t/e-3-tomor-ontologia|Tömör ontológia]]\n`
+  w("t/e-1-megnyilatkozas.md", layer(1, "Megnyilatkozás", "[^1]") + "\n[^1]: lábjegyzet\n")
+  w("t/e-2-magyarazat.md", layer(2, "Magyarázat"))
+  w("t/e-3-tomor-ontologia.md", layer(3, "Tömör ontológia", "[^1]") + "\n[^1]: másik lábjegyzet\n")
+  return dir
+}
+
+test("kulso változat: nincs tömör ontológia, és nem marad rá hivatkozás", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "kulso"])
+  assert.ok(!fs.existsSync(path.join(out, "t/e-3-tomor-ontologia.md")))
+  for (const f of ["t/e.md", "t/e-2-magyarazat.md"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(out, f), "utf8"), /tomor-ontologia/)
+  }
+  const unit = fs.readFileSync(path.join(out, "t/e.md"), "utf8")
+  assert.match(unit, /## Megnyilatkozás[\s\S]*## Magyarázat/)
+  assert.doesNotMatch(unit, /## Tömör ontológia/)
+})
+
+test("belso változat: mindhárom réteg egy oldalon, ütközés nélküli lábjegyzetekkel", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "belso"])
+  const unit = fs.readFileSync(path.join(out, "t/e.md"), "utf8")
+  assert.match(unit, /## Megnyilatkozás[\s\S]*## Magyarázat[\s\S]*## Tömör ontológia/)
+  assert.match(unit, /\[\^m1\]: lábjegyzet/)
+  assert.match(unit, /\[\^o1\]: másik lábjegyzet/)
+})
+
+test("check-content: jó tartalomra 0, törött hivatkozásra 1", () => {
+  const src = fixture()
+  const ok = spawnSync("node", [path.join(here, "check-content.mjs"), src])
+  assert.equal(ok.status, 0, ok.stderr.toString())
+  fs.appendFileSync(path.join(src, "t/e.md"), "\n[[nincs-ilyen]]\n")
+  const bad = spawnSync("node", [path.join(here, "check-content.mjs"), src])
+  assert.equal(bad.status, 1)
+})

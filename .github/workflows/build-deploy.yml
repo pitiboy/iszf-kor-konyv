@@ -1,0 +1,136 @@
+# Build és élesítés.
+#
+# Két helyről indul:
+#  - ebből a repóból (kód, felület változik): push a main-re, vagy kézzel
+#  - a privát tartalomrepóból (szöveg változik): az ottani workflow ezt hívja meg (workflow_call)
+#
+# Két változatot épít:
+#  - kulso: megnyilatkozás + magyarázat, nyilvános
+#  - belso: mindhárom réteg, Cloudflare Access mögött
+#
+# Szükséges titkok (Settings → Secrets and variables → Actions):
+#  - CONTENT_DEPLOY_KEY: a tartalomrepó csak olvasható deploy kulcsának privát fele
+#    (csak ebben a repóban kell; a tartalomrepóból hívva a saját tokenje elég)
+#  - CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: mindkét repóban
+# Ha a Cloudflare-titkok hiányoznak, a build lefut, csak az élesítés marad ki.
+name: Build és élesítés
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      CONTENT_DEPLOY_KEY:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+
+concurrency:
+  group: build-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CODE_REPO: pitiboy/iszf-kor-konyv
+  CONTENT_REPO: pitiboy/iszf-kor-konyv-tartalom
+  CF_PROJECT_KULSO: iszf-kor-konyv
+  CF_PROJECT_BELSO: iszf-kor-konyv-belso
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        valtozat: [kulso, belso]
+    steps:
+      - name: Kód letöltése
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CODE_REPO }}
+          path: kod
+
+      - name: Tartalom letöltése (a tartalomrepóból hívva)
+        if: github.repository == env.CONTENT_REPO
+        uses: actions/checkout@v7
+        with:
+          path: tartalom
+
+      - name: Tartalom letöltése (deploy kulccsal)
+        if: github.repository != env.CONTENT_REPO
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.CONTENT_REPO }}
+          ssh-key: ${{ secrets.CONTENT_DEPLOY_KEY }}
+          path: tartalom
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: kod/.node-version
+          cache: npm
+          cache-dependency-path: kod/package-lock.json
+
+      - name: Függőségek
+        working-directory: kod
+        run: npm ci --no-audit --no-fund
+
+      - name: Tartalom ellenőrzése
+        working-directory: kod
+        run: node scripts/check-content.mjs ../tartalom/content
+
+      - name: Tartalom előkészítése (${{ matrix.valtozat }})
+        working-directory: kod
+        run: node scripts/prepare-content.mjs ../tartalom/content content ${{ matrix.valtozat }}
+
+      - name: Quartz build
+        working-directory: kod
+        run: npx quartz build -o public
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oldal-${{ matrix.valtozat }}
+          path: kod/public
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    strategy:
+      matrix:
+        valtozat: [kulso, belso]
+    steps:
+      - name: Van-e Cloudflare-titok?
+        id: cf
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: echo "ok=$([ -n "$TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        if: steps.cf.outputs.ok == 'true'
+        with:
+          name: oldal-${{ matrix.valtozat }}
+          path: public
+
+      - name: Élesítés Cloudflare Pagesre
+        if: steps.cf.outputs.ok == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: >-
+            pages deploy public
+            --project-name=${{ matrix.valtozat == 'belso' && env.CF_PROJECT_BELSO || env.CF_PROJECT_KULSO }}
+            --branch=${{ github.ref_name == 'main' && 'main' || github.ref_name }}
+
+      - name: Kimaradt élesítés
+        if: steps.cf.outputs.ok != 'true'
+        run: echo "::notice::Nincs CLOUDFLARE_API_TOKEN, az élesítés kimarad. A build eredménye letölthető artifactként."

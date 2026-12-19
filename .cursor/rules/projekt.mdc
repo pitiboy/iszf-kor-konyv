@@ -1,0 +1,12 @@
+---
+description: A projekt alapszabályai (minden fájlra)
+alwaysApply: true
+---
+
+A szabályok forrása a repó gyökerében lévő `CLAUDE.md`. Kövesd azt. Röviden:
+
+- Magyarul kommunikálj (issue, commit, dokumentáció, felület).
+- A könyv szövege nem ebben a repóban van, és nem is kerülhet ide; a `content/` generált.
+- Két változat van: `kulso` (tömör ontológia nélkül) és `belso`.
+- Titok soha nem kerül a repóba.
+- Commit előtt: `node --test scripts/*.test.mjs` és mindkét változat buildje.
