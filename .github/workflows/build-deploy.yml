@@ -137,6 +137,8 @@ jobs:
           n=$(find public -name '*.html' | wc -l)
           echo "HTML pages: $n"
           if [ "$n" -lt 50 ]; then echo "::error::Suspiciously few pages ($n); the content was probably not picked up."; exit 1; fi
+          # Dark is the site's default theme (the visitor's own choice still wins).
+          node scripts/default-dark-theme.mjs public
 
       - uses: actions/upload-artifact@v7
         if: steps.content.outputs.ok == 'true'

@@ -33,17 +33,29 @@
   }
 }
 
+// Light ("Pergamen"): no box, a hairline rule with a small layer-coloured diamond above the
+// block. Dark ("Éjféli Forrás"): a card with a thin gold top edge.
 article .layer {
-  background: var(--layer-bg);
-  border-left: 4px solid var(--layer-strong);
-  border-radius: 0 8px 8px 0;
-  padding: 0.25rem 1.25rem 0.75rem;
-  margin: 1.5rem 0;
+  position: relative;
+  margin: 2rem 0;
+  padding: 1rem 0 0.25rem;
+  border-top: 1px solid var(--lightgray);
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: 0;
+    width: 7px;
+    height: 7px;
+    background: var(--layer-strong);
+    transform: rotate(45deg);
+  }
 
   h2 {
     color: var(--layer-strong);
-    border-bottom: 2px solid var(--layer-strong);
-    padding-bottom: 0.25rem;
+    border-bottom: none;
+    padding-bottom: 0;
   }
 
   h3,
@@ -64,6 +76,18 @@ article .layer {
 
   small {
     opacity: 0.85;
+  }
+}
+
+:root[saved-theme="dark"] article .layer {
+  padding: 0.5rem 1.5rem 1rem;
+  background: #18222e;
+  border: 1px solid var(--lightgray);
+  border-top: 2px solid var(--secondary);
+  border-radius: 10px;
+
+  &::before {
+    display: none;
   }
 }
 
@@ -182,4 +206,126 @@ article nav.page-nav .page-nav-card:only-child {
 .page-listing ul.tags,
 .section-li ul.tags {
   display: none;
+}
+
+// ---------------------------------------------------------------------------------------
+// Site theme: "Pergamen és arany" (light) and "Éjféli Forrás" (dark, the default; see
+// scripts/default-dark-theme.mjs). Colours are in quartz.config.yaml, assets in quartz/static.
+// ---------------------------------------------------------------------------------------
+
+// Body text: EB Garamond in light (set in quartz.config.yaml), Source Sans 3 in dark.
+:root[saved-theme="dark"] {
+  --bodyFont: "Source Sans 3", system-ui, sans-serif;
+}
+
+// Logo in front of the site title.
+.page-title a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--dark);
+
+  &::before {
+    content: "";
+    flex: 0 0 44px;
+    height: 44px;
+    background: url("./static/logo-light.svg") center / contain no-repeat;
+  }
+}
+
+:root[saved-theme="dark"] .page-title a::before {
+  background-image: url("./static/logo-dark.svg");
+}
+
+// Header band across the top (desktop and tablet). The left sidebar's top padding already
+// leaves the room; the title is pulled up into the band.
+@media (min-width: 801px) {
+  .page > #quartz-body {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 106px;
+      border-bottom: 1px solid var(--lightgray);
+      pointer-events: none;
+    }
+
+    .sidebar.left .page-title {
+      margin-top: -4.2rem;
+      margin-bottom: 1.6rem;
+      font-size: 1.5rem;
+    }
+
+    .center {
+      padding-top: 80px;
+    }
+
+    .sidebar.right {
+      padding-top: calc(106px + 2rem);
+    }
+  }
+}
+
+// Dark: a soft gold glow around the logo, a fan of gold lines from a point beside the title
+// across the band, and a faint gold light falling under the menu.
+@media (min-width: 801px) {
+  :root[saved-theme="dark"] .page > #quartz-body {
+    background:
+      radial-gradient(180px 180px at 56px 53px, rgba(233, 185, 73, 0.3), transparent 70%) no-repeat,
+      radial-gradient(
+          260px 520px at 150px 106px,
+          rgba(233, 185, 73, 0.2),
+          rgba(233, 185, 73, 0.06) 55%,
+          transparent 100%
+        )
+        no-repeat;
+
+    &::before {
+      background: url("./static/header-lines.svg") 310px 0 / auto 106px no-repeat;
+    }
+  }
+}
+
+// Phones: a smaller title and logo in the top bar.
+@media (max-width: 800px) {
+  .page-title {
+    font-size: 1.15rem;
+  }
+
+  .page-title a::before {
+    flex-basis: 32px;
+    height: 32px;
+  }
+}
+
+// Ornament under the article title.
+.page-header h1.article-title::after {
+  content: "";
+  display: block;
+  width: 180px;
+  height: 12px;
+  margin-top: 0.9rem;
+  background: url("./static/ornament-light.svg") left center / contain no-repeat;
+}
+
+:root[saved-theme="dark"] .page-header h1.article-title::after {
+  width: 260px;
+  height: 18px;
+  background-image: url("./static/ornament-dark.svg");
+}
+
+// The current page in the explorer: a gold edge and a soft gold fill.
+.explorer .explorer-content ul li > a.active {
+  color: var(--dark);
+  font-weight: 600;
+  background: var(--highlight);
+  box-shadow: inset 2px 0 0 var(--secondary);
+  border-radius: 6px;
+  padding-left: 0.4rem;
 }

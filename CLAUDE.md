@@ -43,6 +43,7 @@ This repo is the code of the book's website. The text is **not** here; it lives 
 - Links are Obsidian-style with full paths: `[[folder/file|Label]]`.
 - Content file names: `NN-topic/NN-unit.md`; layers: `-1-megnyilatkozas` (revelation), `-2-magyarazat` (explanation), `-3-tomor-ontologia` (ontology). `folder/folder.md` is forbidden (collides with `index.md`).
 - Frontmatter keys: `title`, `unit`, `topic`, `layer` (`revelation|explanation|ontology`), `order`, `tags` (`topic|unit|revelation|explanation|ontology|intro|source|closing`); sources also `type`, `status`.
+- Theme: light "Pergamen", dark "Éjféli Forrás" (the default). Colours and fonts in `quartz.config.yaml`, styles in `quartz/styles/custom.scss`, logo and decoration SVGs in `quartz/static/`. `scripts/default-dark-theme.mjs` runs after `quartz build` in CI to make dark the default; local `--serve` builds skip it.
 - `DEPLOY_PUBLIC` (Actions variable, `true`/`1`) turns on the public variant's build and deploy.
 
 ## Agents
