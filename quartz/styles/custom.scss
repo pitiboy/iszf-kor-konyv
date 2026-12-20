@@ -272,8 +272,12 @@ article nav.page-nav .page-nav-card:only-child {
   }
 }
 
-// Dark: a soft gold glow around the logo, a fan of gold lines from a point beside the title
-// across the band, and a faint gold light falling under the menu.
+// Dark: a soft gold glow around the logo and a faint gold light falling under the menu. Across
+// the band run gold lines that meet in two distant suns (one beside the title, one at about
+// three quarters of the main stretch) and part again, a repeating big bang. The faded lines on
+// the left come in behind the title; between the suns the bundle dips a little below the band.
+// header-lines.svg stretches horizontally (non-scaling strokes), so the second sun's position
+// is computed from the same share: 340px + 73% of the rest.
 @media (min-width: 801px) {
   :root[saved-theme="dark"] .page > #quartz-body {
     background:
@@ -286,8 +290,20 @@ article nav.page-nav .page-nav-card:only-child {
         )
         no-repeat;
 
-    &::before {
-      background: url("./static/header-lines.svg") 310px 0 / auto 106px no-repeat;
+    &::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 146px;
+      z-index: -1;
+      pointer-events: none;
+      background:
+        url("./static/header-sun.svg") 320px 33px / 40px 40px no-repeat,
+        url("./static/header-sun.svg") calc(73% + 100px) 36px / 34px 34px no-repeat,
+        url("./static/header-lines-left.svg") 0 0 / 340px 106px no-repeat,
+        url("./static/header-lines.svg") 340px 0 / calc(100% - 340px) 146px no-repeat;
     }
   }
 }
