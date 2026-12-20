@@ -132,6 +132,7 @@ plugins:
   - source: "@quartz-community/explorer"
     enabled: true
     options:
+      title: Tartalom
       sort:
         - folder
         - name

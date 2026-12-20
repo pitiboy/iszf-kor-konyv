@@ -345,3 +345,49 @@ article nav.page-nav .page-nav-card:only-child {
   border-radius: 6px;
   padding-left: 0.4rem;
 }
+
+// Topic page: numbered sections, each with its layers indented below as anchor links into the
+// section page (markup from prepare-content.mjs). A small layer-coloured dot marks each layer.
+article .topic-units {
+  > ol {
+    padding-left: 1.4rem;
+
+    > li {
+      margin: 0.6rem 0;
+      font-weight: 600;
+
+      > ul {
+        list-style: none;
+        margin: 0.25rem 0 0.5rem;
+        padding-left: 0.9rem;
+        border-left: 2px solid var(--lightgray);
+        font-weight: normal;
+
+        > li {
+          margin: 0.15rem 0;
+        }
+      }
+    }
+  }
+
+  .topic-layer {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    &::before {
+      content: "";
+      width: 0.55rem;
+      height: 0.55rem;
+      border-radius: 50%;
+      background: var(--layer-strong);
+    }
+  }
+}
+
+// Folder pages whose note lists its own pages (topics, introduction, sources): hide the
+// automatic, date-sorted listing, so the ordered list stays the only one and the "next" card
+// ends the page.
+.popover-hint:has(.topic-units, .own-listing) > .page-listing {
+  display: none;
+}

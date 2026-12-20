@@ -9,7 +9,8 @@
 // In both variants the unit page shows its layers one after another on a single
 // page, so the rhythm of the book is preserved. Source files are never modified.
 //
-// Strings in LAYERS[].label and SEE_ALSO are reader-facing and stay Hungarian.
+// Strings in LAYERS[].label, SEE_ALSO, RELABEL and UNITS_HEADING are reader-facing and stay
+// Hungarian.
 import fs from "node:fs"
 import path from "node:path"
 
@@ -30,6 +31,21 @@ const SEE_ALSO = "Külön oldalon"
 const LAYER_LIST_HEADING = "## A három réteg"
 // Unit navigation line ("previous unit" / "next unit") that the inlined layers go above.
 const UNIT_NAV = /\n(?:Előző|Következő) egység/
+
+// The site calls a topic "fejezet" (chapter) and a unit "alfejezet" (section). The content
+// repo keeps its own words; only the displayed navigation labels change.
+const RELABEL = {
+  "Előző egység": "Előző alfejezet",
+  "Következő egység": "Következő alfejezet",
+  "Következő téma": "Következő fejezet",
+  Téma: "Fejezet",
+  Egység: "Alfejezet",
+}
+const RELABEL_RE = new RegExp(`(^|·\\s*)(${Object.keys(RELABEL).join("|")}):(?=\\s*\\[\\[)`, "gm")
+const relabel = (text) => text.replace(RELABEL_RE, (_, pre, label) => `${pre}${RELABEL[label]}:`)
+// Topic page: the flat unit list becomes a numbered list of sections, each with its layers.
+const UNITS_HEADING = "## Egységek"
+const UNITS_HEADING_NEW = "## Alfejezetek"
 
 const isDropped = (rel) =>
   variant === "public" && rel.replace(/\.md$/, "").endsWith(ONTOLOGY_SUFFIX)
@@ -95,8 +111,14 @@ function wrapLayerPage(text, css) {
 
 // Prev/next navigation lines, e.g. "Előző egység: [[a|A]] · Következő egység: [[b|B]]",
 // become call-to-action cards (styled in quartz/styles/custom.scss). The whole card is clickable.
-const NAV_LABELS = { "Előző egység": "prev", "Következő egység": "next", "Következő téma": "next", Következő: "next" }
-const NAV_SEGMENT = /^(Előző egység|Következő egység|Következő téma|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+// Runs after relabel(), so it sees the site's labels.
+const NAV_LABELS = {
+  "Előző alfejezet": "prev",
+  "Következő alfejezet": "next",
+  "Következő fejezet": "next",
+  Következő: "next",
+}
+const NAV_SEGMENT = /^(Előző alfejezet|Következő alfejezet|Következő fejezet|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
 
 function navCards(text) {
   return text
@@ -142,6 +164,39 @@ function stripDroppedLinks(text, dropped) {
   }
   return out.join("\n")
 }
+
+// Replaces the topic's unit list ("- [[unit|Title]]" lines, with an optional "## Egységek"
+// heading above) with a numbered list of sections; under each, its layers as anchor links into
+// the unit page, which shows all layers in order. The site CSS hides the folder page's own
+// date-sorted listing when this block is present.
+function topicUnits(text, isUnit, layersOf) {
+  const lines = text.split("\n")
+  const item = /^\s*[-*]\s*\[\[([^\]|#]+)\|([^\]]+)\]\]\s*$/
+  const unitAt = (i) => {
+    const m = lines[i]?.match(item)
+    return m && isUnit(m[1]) ? m : null
+  }
+  const first = lines.findIndex((_, i) => unitAt(i))
+  if (first < 0) return text
+  let last = first
+  while (unitAt(last + 1)) last++
+  let start = first
+  let k = first - 1
+  while (k >= 0 && !lines[k].trim()) k--
+  if (k >= 0 && lines[k].trim() === UNITS_HEADING) start = k
+  const items = []
+  for (let i = first; i <= last; i++) {
+    const [, target, title] = unitAt(i)
+    items.push(`${i - first + 1}. [[${target}|${title}]]`)
+    for (const l of layersOf(target))
+      items.push(`   - <span class="topic-layer layer-${l.css}">[[${target}#${l.label}|${l.label}]]</span>`)
+  }
+  const block = `<div class="topic-units">\n\n${UNITS_HEADING_NEW}\n\n${items.join("\n")}\n\n</div>`
+  return [...lines.slice(0, start), block, ...lines.slice(last + 1)].join("\n")
+}
+
+// Folder indexes that list their own pages: the folder page's automatic listing is hidden.
+const OWN_LISTING = `<span class="own-listing"></span>`
 
 const files = walk(src)
 const notes = new Set(files.filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")))
@@ -191,11 +246,17 @@ for (const rel of files) {
     }
   }
 
+  const layersOf = (unit) => LAYERS.filter((l) => notes.has(unit + l.suffix) && !dropped.has(unit + l.suffix))
+  if (/\n\s*-\s*topic\s*\n/.test(fm))
+    text = topicUnits(text, (t) => notes.has(t) && layersOf(t).length > 0, layersOf)
+  if (id === "index") text = text.replace(/^## Témák$/m, "## Fejezetek").replace(/\((\d+) egység\)/g, "($1 alfejezet)")
+  if (id.endsWith("/index") && /\[\[/.test(text)) text = text.trimEnd() + "\n\n" + OWN_LISTING + "\n"
+
   const ownLayer = LAYERS.find((l) => id.endsWith(l.suffix))
   if (ownLayer) text = wrapLayerPage(text, ownLayer.css)
 
   text = stripDroppedLinks(text, dropped)
-  text = navCards(text)
+  text = navCards(relabel(text))
   fs.writeFileSync(to, text)
   written++
 }

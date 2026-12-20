@@ -67,3 +67,23 @@ test("prev/next lines become clickable navigation cards", () => {
   assert.match(unitPage, /<div class="page-nav-card page-nav-next">[\s\S]*\[\[t\/index\|Téma →\]\]/)
   assert.doesNotMatch(unitPage, /^Következő egység:/m)
 })
+
+test("topic page: numbered sections with their layers as anchor links, own-listing marker", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
+  const topic = fs.readFileSync(path.join(out, "t/index.md"), "utf8")
+  assert.match(topic, /<div class="topic-units">\n\n## Alfejezetek\n\n1\. \[\[t\/e\|Egység\]\]\n   - <span class="topic-layer layer-revelation">\[\[t\/e#Megnyilatkozás\|Megnyilatkozás\]\]<\/span>/)
+  assert.match(topic, /layer-ontology">\[\[t\/e#Tömör ontológia/)
+  assert.match(topic, /<span class="own-listing"><\/span>/)
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "public"])
+  assert.doesNotMatch(fs.readFileSync(path.join(out, "t/index.md"), "utf8"), /ontológia/)
+})
+
+test("navigation labels: topic is 'fejezet', unit is 'alfejezet'", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
+  const unitPage = fs.readFileSync(path.join(out, "t/e.md"), "utf8")
+  assert.match(unitPage, /^Fejezet: \[\[t\/index/m)
+  assert.match(unitPage, /page-nav-label">Következő alfejezet</)
+  assert.match(fs.readFileSync(path.join(out, "t/e-2-magyarazat.md"), "utf8"), /^Alfejezet: \[\[t\/e\|/m)
+})
