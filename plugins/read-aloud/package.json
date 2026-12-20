@@ -1,0 +1,35 @@
+{
+  "name": "read-aloud",
+  "version": "0.1.0",
+  "description": "Read-aloud player for Quartz pages: browser speech synthesis, sentence by sentence",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./dist/index.js",
+    "./components": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "peerDependencies": {
+    "preact": "^10.0.0"
+  },
+  "quartz": {
+    "name": "read-aloud",
+    "displayName": "Read aloud",
+    "category": "component",
+    "version": "1.0.0",
+    "quartzVersion": ">=5.0.0",
+    "dependencies": [],
+    "defaultOrder": 50,
+    "defaultEnabled": true,
+    "defaultOptions": {},
+    "components": {
+      "ReadAloud": {
+        "displayName": "Read aloud",
+        "defaultPosition": "beforeBody",
+        "defaultPriority": 22
+      }
+    }
+  }
+}

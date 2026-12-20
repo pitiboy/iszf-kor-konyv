@@ -40,11 +40,20 @@ If the content is elsewhere: `CONTENT_DIR=/path/to/content npm run dev`.
 
 The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, because Quartz skips files listed in `.gitignore`. Never edit the text in this repo.
 
+## Read-aloud player (experiment)
+
+Content pages get a small player under the title: play/pause, previous/next sentence, repeat the current sentence, speed, and a voice picker when the browser has more than one Hungarian voice. It reads the page sentence by sentence with the browser's own speech synthesis (Web Speech API) and highlights the sentence being read; while it plays, clicking a sentence jumps there. Footnote markers, footnotes and the prev/next cards are skipped.
+
+It is a local Quartz plugin in `plugins/read-aloud` (plain JS, no build step): `dist/index.js` is the component, `dist/read-aloud.client.js` the browser part, `dist/read-aloud.css` the styles. The voice depends on the reader's device: Edge's "Natural" voices (Noémi, Tamás) and Apple's Hungarian voices sound best; the player prefers a natural voice when there is one.
+
+Preview: `npm run dev`, then open a unit's page.
+
 ## Layout
 
 - `quartz/`, `quartz.ts`, `quartz.config.yaml`: Quartz v5 (MIT) and its configuration
 - `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
 - `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
+- `plugins/read-aloud/`: read-aloud player (local Quartz plugin)
 - `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too)
 - `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
 

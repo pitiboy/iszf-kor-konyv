@@ -166,6 +166,12 @@ plugins:
     layout:
       position: beforeBody
       priority: 20
+  # Read-aloud player (browser speech synthesis), a local plugin: plugins/read-aloud.
+  - source: ./plugins/read-aloud
+    enabled: true
+    layout:
+      position: beforeBody
+      priority: 22
   - source: "@quartz-community/tag-list"
     enabled: false
     layout:
@@ -274,11 +280,13 @@ layout:
     content: {}
     folder:
       exclude:
+        - read-aloud
         - reader-mode
         - graph
         - backlinks
     tag:
       exclude:
+        - read-aloud
         - reader-mode
         - graph
         - backlinks

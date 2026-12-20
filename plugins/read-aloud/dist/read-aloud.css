@@ -1,0 +1,84 @@
+.read-aloud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.5rem 0 1rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 999px;
+  width: fit-content;
+  max-width: 100%;
+  font-family: var(--bodyFont);
+  font-size: 0.9rem;
+  color: var(--darkgray);
+}
+.read-aloud[hidden] {
+  display: none;
+}
+.read-aloud .ra-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--darkgray);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.read-aloud .ra-btn:hover,
+.read-aloud .ra-btn:focus-visible {
+  background: var(--highlight);
+  color: var(--secondary);
+}
+.read-aloud .ra-toggle {
+  background: var(--secondary);
+  color: var(--light);
+}
+.read-aloud .ra-toggle:hover,
+.read-aloud .ra-toggle:focus-visible {
+  background: var(--tertiary);
+  color: var(--light);
+}
+.read-aloud:not(.is-playing) .ra-prev,
+.read-aloud:not(.is-playing) .ra-repeat,
+.read-aloud:not(.is-playing) .ra-next {
+  opacity: 0.6;
+}
+.read-aloud select {
+  border: 1px solid var(--lightgray);
+  border-radius: 0.4rem;
+  background: var(--light);
+  color: var(--darkgray);
+  font: inherit;
+  padding: 0.1rem 0.3rem;
+  max-width: 10rem;
+}
+.read-aloud .ra-voice[hidden] {
+  display: none;
+}
+.read-aloud .ra-status {
+  color: var(--gray);
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.3rem;
+}
+.read-aloud .ra-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.read-aloud.no-hu-voice .ra-status::after {
+  content: " · nincs magyar hang a böngészőben";
+}
+::highlight(read-aloud) {
+  background-color: var(--textHighlight);
+  color: inherit;
+}
