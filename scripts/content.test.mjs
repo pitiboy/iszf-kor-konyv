@@ -58,3 +58,12 @@ test("layers are wrapped in coloured divs, on the unit page and on their own pag
   const own = fs.readFileSync(path.join(out, "t/e-2-magyarazat.md"), "utf8")
   assert.match(own, /<div class="layer layer-explanation">\n\nMagyarázat szövege\.\n\n<\/div>/)
 })
+
+test("prev/next lines become clickable navigation cards", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
+  const unitPage = fs.readFileSync(path.join(out, "t/e.md"), "utf8")
+  assert.match(unitPage, /<nav class="page-nav">/)
+  assert.match(unitPage, /<div class="page-nav-card page-nav-next">[\s\S]*\[\[t\/index\|Téma →\]\]/)
+  assert.doesNotMatch(unitPage, /^Következő egység:/m)
+})

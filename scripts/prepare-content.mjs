@@ -93,6 +93,27 @@ function wrapLayerPage(text, css) {
   return fm + [...lines.slice(0, h1 + 1), "", wrapLayer(css, inner), "", ...lines.slice(footer)].join("\n")
 }
 
+// Prev/next navigation lines, e.g. "Előző egység: [[a|A]] · Következő egység: [[b|B]]",
+// become call-to-action cards (styled in quartz/styles/custom.scss). The whole card is clickable.
+const NAV_LABELS = { "Előző egység": "prev", "Következő egység": "next", "Következő téma": "next", Következő: "next" }
+const NAV_SEGMENT = /^(Előző egység|Következő egység|Következő téma|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+
+function navCards(text) {
+  return text
+    .split("\n")
+    .map((line) => {
+      const segments = line.split(/\s+·\s+/).map((seg) => seg.trim().match(NAV_SEGMENT))
+      if (!line.trim() || segments.some((m) => !m)) return line
+      const cards = segments.map(([, label, target, title]) => {
+        const dir = NAV_LABELS[label]
+        const arrow = dir === "next" ? `${title} →` : `← ${title}`
+        return `<div class="page-nav-card page-nav-${dir}">\n\n<span class="page-nav-label">${label}</span>\n\n[[${target}|${arrow}]]\n\n</div>`
+      })
+      return `<nav class="page-nav">\n\n${cards.join("\n\n")}\n\n</nav>`
+    })
+    .join("\n")
+}
+
 function stripDroppedLinks(text, dropped) {
   if (!dropped.size) return text
   const re = /\[\[([^\]|#]+)(#[^\]|]*)?(\|[^\]]*)?\]\]/g
@@ -174,6 +195,7 @@ for (const rel of files) {
   if (ownLayer) text = wrapLayerPage(text, ownLayer.css)
 
   text = stripDroppedLinks(text, dropped)
+  text = navCards(text)
   fs.writeFileSync(to, text)
   written++
 }

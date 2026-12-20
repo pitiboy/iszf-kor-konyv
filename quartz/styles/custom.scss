@@ -82,3 +82,104 @@ a.internal {
     text-underline-offset: 3px;
   }
 }
+
+// Previous / next navigation as call-to-action cards (markup from prepare-content.mjs).
+// "Next" is the primary action: filled, on the right. The whole card is clickable.
+article nav.page-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 2.5rem 0 1rem;
+
+  .page-nav-card {
+    position: relative;
+    flex: 1 1 14rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.9rem 1.2rem;
+    border-radius: 10px;
+    border: 1px solid var(--lightgray);
+    background: var(--light);
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.15s ease,
+      border-color 0.15s ease;
+
+    p {
+      margin: 0;
+    }
+
+    .page-nav-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--gray);
+    }
+
+    a.internal {
+      font-weight: 600;
+      font-size: 1.05rem;
+      background: none;
+      padding: 0;
+      text-decoration: none;
+      color: var(--secondary);
+
+      // stretch the link over the whole card
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+      }
+    }
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+      border-color: var(--secondary);
+    }
+
+    &:focus-within {
+      outline: 2px solid var(--secondary);
+      outline-offset: 2px;
+    }
+  }
+
+  .page-nav-prev {
+    text-align: left;
+  }
+
+  .page-nav-next {
+    margin-left: auto;
+    text-align: right;
+    align-items: flex-end;
+    background: var(--secondary);
+    border-color: var(--secondary);
+
+    .page-nav-label {
+      color: var(--light);
+      opacity: 0.85;
+    }
+
+    a.internal {
+      color: var(--light);
+      font-size: 1.15rem;
+    }
+
+    &:hover {
+      box-shadow: 0 8px 22px rgba(40, 75, 99, 0.3);
+    }
+  }
+}
+
+// A lone card (e.g. only "next topic") takes half the width on the right.
+article nav.page-nav .page-nav-card:only-child {
+  flex: 0 1 calc(50% - 0.5rem);
+}
+
+// Tags are internal (English) classification; don't show them to readers in page lists.
+.page-listing ul.tags,
+.section-li ul.tags {
+  display: none;
+}
