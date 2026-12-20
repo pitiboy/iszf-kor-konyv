@@ -32,20 +32,18 @@ const LAYER_LIST_HEADING = "## A három réteg"
 // Unit navigation line ("previous unit" / "next unit") that the inlined layers go above.
 const UNIT_NAV = /\n(?:Előző|Következő) egység/
 
-// The site calls a topic "fejezet" (chapter) and a unit "alfejezet" (section). The content
-// repo keeps its own words; only the displayed navigation labels change.
+// The site calls a topic "fejezet" (chapter). The content repo keeps its own words; only the
+// displayed navigation labels change. Units are shown by title, nested under their chapter.
 const RELABEL = {
-  "Előző egység": "Előző alfejezet",
-  "Következő egység": "Következő alfejezet",
+  "Előző egység": "Előző",
+  "Következő egység": "Következő",
   "Következő téma": "Következő fejezet",
   Téma: "Fejezet",
-  Egység: "Alfejezet",
 }
 const RELABEL_RE = new RegExp(`(^|·\\s*)(${Object.keys(RELABEL).join("|")}):(?=\\s*\\[\\[)`, "gm")
 const relabel = (text) => text.replace(RELABEL_RE, (_, pre, label) => `${pre}${RELABEL[label]}:`)
-// Topic page: the flat unit list becomes a numbered list of sections, each with its layers.
+// Topic page: the flat unit list becomes a numbered list of units, each with its layers.
 const UNITS_HEADING = "## Egységek"
-const UNITS_HEADING_NEW = "## Alfejezetek"
 
 const isDropped = (rel) =>
   variant === "public" && rel.replace(/\.md$/, "").endsWith(ONTOLOGY_SUFFIX)
@@ -113,12 +111,12 @@ function wrapLayerPage(text, css) {
 // become call-to-action cards (styled in quartz/styles/custom.scss). The whole card is clickable.
 // Runs after relabel(), so it sees the site's labels.
 const NAV_LABELS = {
-  "Előző alfejezet": "prev",
-  "Következő alfejezet": "next",
+  "Előző fejezet": "prev",
+  Előző: "prev",
   "Következő fejezet": "next",
   Következő: "next",
 }
-const NAV_SEGMENT = /^(Előző alfejezet|Következő alfejezet|Következő fejezet|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+const NAV_SEGMENT = /^(Előző fejezet|Előző|Következő fejezet|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
 
 function navCards(text) {
   return text
@@ -129,7 +127,7 @@ function navCards(text) {
       const cards = segments.map(([, label, target, title]) => {
         const dir = NAV_LABELS[label]
         const arrow = dir === "next" ? `${title} →` : `← ${title}`
-        return `<div class="page-nav-card page-nav-${dir}">\n\n<span class="page-nav-label">${label}</span>\n\n[[${target}|${arrow}]]\n\n</div>`
+        return `<div class="page-nav-card page-nav-${dir}">\n\n<span class="page-nav-label">${label}:</span> [[${target}|${arrow}]]\n\n</div>`
       })
       return `<nav class="page-nav">\n\n${cards.join("\n\n")}\n\n</nav>`
     })
@@ -191,7 +189,7 @@ function topicUnits(text, isUnit, layersOf) {
     for (const l of layersOf(target))
       items.push(`   - <span class="topic-layer layer-${l.css}">[[${target}#${l.label}|${l.label}]]</span>`)
   }
-  const block = `<div class="topic-units">\n\n${UNITS_HEADING_NEW}\n\n${items.join("\n")}\n\n</div>`
+  const block = `<div class="topic-units">\n\n${UNITS_HEADING}\n\n${items.join("\n")}\n\n</div>`
   return [...lines.slice(0, start), block, ...lines.slice(last + 1)].join("\n")
 }
 
@@ -199,6 +197,13 @@ function topicUnits(text, isUnit, layersOf) {
 const OWN_LISTING = `<span class="own-listing"></span>`
 
 const files = walk(src)
+// Topic pages only link forward ("Következő téma"); derive the previous chapter from that.
+const prevTopic = {}
+for (const rel of files) {
+  if (!rel.endsWith("/index.md")) continue
+  const m = fs.readFileSync(path.join(src, rel), "utf8").match(/^Következő téma:\s*\[\[([^\]|#]+)\|/m)
+  if (m) prevTopic[m[1]] = rel.replace(/\.md$/, "")
+}
 const notes = new Set(files.filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")))
 const dropped = new Set([...notes].filter((n) => isDropped(n + ".md")))
 
@@ -249,7 +254,11 @@ for (const rel of files) {
   const layersOf = (unit) => LAYERS.filter((l) => notes.has(unit + l.suffix) && !dropped.has(unit + l.suffix))
   if (/\n\s*-\s*topic\s*\n/.test(fm))
     text = topicUnits(text, (t) => notes.has(t) && layersOf(t).length > 0, layersOf)
-  if (id === "index") text = text.replace(/^## Témák$/m, "## Fejezetek").replace(/\((\d+) egység\)/g, "($1 alfejezet)")
+  if (id === "index") text = text.replace(/^## Témák$/m, "## Fejezetek")
+  if (prevTopic[id] && notes.has(prevTopic[id])) {
+    const title = fs.readFileSync(path.join(src, prevTopic[id] + ".md"), "utf8").match(/^title:\s*"?(.*?)"?\s*$/m)?.[1]
+    if (title) text = text.replace(/^(Következő téma:)/m, `Előző fejezet: [[${prevTopic[id]}|${title}]] · $1`)
+  }
   if (id.endsWith("/index") && /\[\[/.test(text)) text = text.trimEnd() + "\n\n" + OWN_LISTING + "\n"
 
   const ownLayer = LAYERS.find((l) => id.endsWith(l.suffix))
