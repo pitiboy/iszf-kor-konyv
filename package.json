@@ -22,7 +22,9 @@
     "content:check": "node scripts/check-content.mjs ${CONTENT_DIR:-../iszf-kor-konyv-tartalom/content}",
     "dev": "npm run content:internal && npx quartz build -d /tmp/iszf-content-internal --serve",
     "dev:public": "npm run content:public && npx quartz build -d /tmp/iszf-content-public --serve",
-    "test:scripts": "node --test scripts/*.test.mjs"
+    "test:scripts": "node --test scripts/*.test.mjs",
+    "tts:setup": "python3 -m venv \"${ISZF_TTS_HOME:-$HOME/iszf-tts}/venv\" && \"${ISZF_TTS_HOME:-$HOME/iszf-tts}/venv/bin/pip\" install --upgrade pip \"piper-tts>=1.9,<2\"",
+    "tts:sample": "node scripts/tts-sample.mjs"
   },
   "engines": {
     "npm": ">=10.9.2",

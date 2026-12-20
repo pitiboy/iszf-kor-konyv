@@ -40,11 +40,31 @@ If the content is elsewhere: `CONTENT_DIR=/path/to/content npm run dev`.
 
 The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, because Quartz skips files listed in `.gitignore`. Never edit the text in this repo.
 
+## Read-aloud sample (experiment)
+
+Turns one paragraph into speech with [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural TTS that runs on your own computer (Apple Silicon is fine, no GPU needed). The text never leaves the machine. It tries the three Hungarian voices (`anna`, `berta`, `imre`) so they can be compared.
+
+Once, in this repo (needs Python 3.9+; `brew install ffmpeg` is optional and gives MP3 instead of WAV):
+
+```bash
+npm run tts:setup    # Piper into ~/iszf-tts/venv
+```
+
+Then, for example the first paragraph of a unit's explanation layer:
+
+```bash
+npm run tts:sample -- ../iszf-kor-konyv-tartalom/content/06-lenyek-szuletese/01-a-leny-tudatossaganak-teremtese-2-magyarazat.md
+open ~/iszf-tts/samples
+```
+
+Options: `--paragraph 3` (which prose paragraph, from 1), `--voice hu_HU-imre-medium` (one voice instead of all three), `--speed 1.0` (default 0.9, a little slower than Piper's own pace), `--out DIR`. The first run downloads each voice (about 60 MB) into `~/iszf-tts/voices`. The samples and the text that was read go to `~/iszf-tts/samples`, outside the repo: audio made from the text must not be committed either.
+
 ## Layout
 
 - `quartz/`, `quartz.ts`, `quartz.config.yaml`: Quartz v5 (MIT) and its configuration
 - `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
 - `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
+- `scripts/tts-sample.mjs`: local read-aloud sample with Piper (experiment)
 - `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too)
 - `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
 
