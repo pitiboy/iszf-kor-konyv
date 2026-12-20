@@ -45,7 +45,7 @@ The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, be
 - `quartz/`, `quartz.ts`, `quartz.config.yaml`: Quartz v5 (MIT) and its configuration
 - `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
 - `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
-- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too)
+- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too) – see [docs/BUILD-AND-DEPLOY.md](docs/BUILD-AND-DEPLOY.md)
 - `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
 
 ## Deployment setup (once)
