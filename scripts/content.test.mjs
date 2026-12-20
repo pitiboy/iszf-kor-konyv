@@ -49,3 +49,12 @@ test("check-content: exit 0 on valid content, 1 on a broken link", () => {
   const bad = spawnSync("node", [path.join(here, "check-content.mjs"), src])
   assert.equal(bad.status, 1)
 })
+
+test("layers are wrapped in coloured divs, on the unit page and on their own pages", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
+  const unitPage = fs.readFileSync(path.join(out, "t/e.md"), "utf8")
+  for (const css of ["revelation", "explanation", "ontology"]) assert.match(unitPage, new RegExp(`<div class="layer layer-${css}">`))
+  const own = fs.readFileSync(path.join(out, "t/e-2-magyarazat.md"), "utf8")
+  assert.match(own, /<div class="layer layer-explanation">\n\nMagyarázat szövege\.\n\n<\/div>/)
+})

@@ -1,3 +1,84 @@
 @use "./variables.scss" as *;
 
-// put your custom CSS here!
+// Layer colours. Each of the book's three layers gets a colour from the chakra tradition,
+// matching what the layer speaks to:
+//  - revelation (megnyilatkozás): violet – crown chakra (Sahasrara), union with the Source
+//  - explanation (magyarázat):    green  – heart chakra (Anahata), love and closeness
+//  - ontology (tömör ontológia):  indigo – third-eye chakra (Ajna), insight and clear knowing
+// Paragraph backgrounds use a very light pastel; headings, links and the side border use
+// the strong tone. The markup comes from scripts/prepare-content.mjs (div.layer.layer-*).
+
+:root {
+  --layer-revelation: #7b4fa8;
+  --layer-revelation-bg: #f7f2fc;
+  --layer-explanation: #3d8b57;
+  --layer-explanation-bg: #f1f8f3;
+  --layer-ontology: #3c5aa6;
+  --layer-ontology-bg: #eff3fb;
+}
+
+:root[saved-theme="dark"] {
+  --layer-revelation: #c3a3e6;
+  --layer-revelation-bg: rgba(155, 109, 204, 0.1);
+  --layer-explanation: #8fd0a3;
+  --layer-explanation-bg: rgba(77, 160, 105, 0.1);
+  --layer-ontology: #9fb5ee;
+  --layer-ontology-bg: rgba(84, 116, 199, 0.12);
+}
+
+@each $name in revelation, explanation, ontology {
+  .layer-#{$name} {
+    --layer-strong: var(--layer-#{$name});
+    --layer-bg: var(--layer-#{$name}-bg);
+  }
+}
+
+article .layer {
+  background: var(--layer-bg);
+  border-left: 4px solid var(--layer-strong);
+  border-radius: 0 8px 8px 0;
+  padding: 0.25rem 1.25rem 0.75rem;
+  margin: 1.5rem 0;
+
+  h2 {
+    color: var(--layer-strong);
+    border-bottom: 2px solid var(--layer-strong);
+    padding-bottom: 0.25rem;
+  }
+
+  h3,
+  h4,
+  h5 {
+    color: var(--layer-strong);
+  }
+
+  a.internal,
+  a.external {
+    color: var(--layer-strong);
+    background-color: transparent;
+    text-decoration: underline;
+    text-decoration-color: var(--layer-strong);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  small {
+    opacity: 0.85;
+  }
+}
+
+// Links to a layer anywhere on the site carry that layer's colour as an underline.
+a.internal {
+  &[href*="-1-megnyilatkozas"] {
+    text-decoration: underline 2px var(--layer-revelation);
+    text-underline-offset: 3px;
+  }
+  &[href*="-2-magyarazat"] {
+    text-decoration: underline 2px var(--layer-explanation);
+    text-underline-offset: 3px;
+  }
+  &[href*="-3-tomor-ontologia"] {
+    text-decoration: underline 2px var(--layer-ontology);
+    text-underline-offset: 3px;
+  }
+}

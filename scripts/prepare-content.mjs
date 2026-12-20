@@ -20,9 +20,9 @@ if (!src || !dest || !["internal", "public"].includes(variant)) {
 }
 
 const LAYERS = [
-  { suffix: "-1-megnyilatkozas", label: "Megnyilatkozás", footnotePrefix: "m" },
-  { suffix: "-2-magyarazat", label: "Magyarázat", footnotePrefix: "y" },
-  { suffix: "-3-tomor-ontologia", label: "Tömör ontológia", footnotePrefix: "o" },
+  { suffix: "-1-megnyilatkozas", label: "Megnyilatkozás", footnotePrefix: "m", css: "revelation" },
+  { suffix: "-2-magyarazat", label: "Magyarázat", footnotePrefix: "y", css: "explanation" },
+  { suffix: "-3-tomor-ontologia", label: "Tömör ontológia", footnotePrefix: "o", css: "ontology" },
 ]
 const ONTOLOGY_SUFFIX = "-3-tomor-ontologia"
 const SEE_ALSO = "Külön oldalon"
@@ -71,6 +71,26 @@ function layerBody(text, prefix) {
   main = main.replace(/^(#{1,5}) /gm, "#$1 ")
   const rename = (s) => s.replace(/\[\^([^\]]+)\]/g, `[^${prefix}$1]`)
   return rename(main) + (defs.length ? "\n\n" + defs.map(rename).join("\n") : "")
+}
+
+// Wraps Markdown in a div the site's CSS colours by layer (quartz/styles/custom.scss).
+// Blank lines around the content keep it parsed as Markdown.
+const wrapLayer = (css, md) => `<div class="layer layer-${css}">\n\n${md}\n\n</div>`
+
+// On a layer's own page: wrap everything between the H1 and the footer (last standalone `---`).
+function wrapLayerPage(text, css) {
+  const { fm, body } = splitFrontmatter(text)
+  const lines = body.split("\n")
+  const h1 = lines.findIndex((l) => /^# /.test(l))
+  let footer = -1
+  for (let i = lines.length - 1; i > h1; i--)
+    if (lines[i].trim() === "---") {
+      footer = i
+      break
+    }
+  if (h1 < 0 || footer < 0) return text
+  const inner = lines.slice(h1 + 1, footer).join("\n").trim()
+  return fm + [...lines.slice(0, h1 + 1), "", wrapLayer(css, inner), "", ...lines.slice(footer)].join("\n")
 }
 
 function stripDroppedLinks(text, dropped) {
@@ -130,8 +150,11 @@ for (const rel of files) {
       if (!notes.has(layerId) || dropped.has(layerId)) continue
       const layerText = fs.readFileSync(path.join(src, layerId + ".md"), "utf8")
       parts.push(
-        `## ${layer.label}\n\n${layerBody(layerText, layer.footnotePrefix)}\n\n` +
-          `<small>${SEE_ALSO}: [[${layerId}|${layer.label}]]</small>`,
+        wrapLayer(
+          layer.css,
+          `## ${layer.label}\n\n${layerBody(layerText, layer.footnotePrefix)}\n\n` +
+            `<small>${SEE_ALSO}: [[${layerId}|${layer.label}]]</small>`,
+        ),
       )
     }
     if (parts.length) {
@@ -146,6 +169,9 @@ for (const rel of files) {
       text = marker >= 0 ? text.slice(0, marker) + block + text.slice(marker) : text + block
     }
   }
+
+  const ownLayer = LAYERS.find((l) => id.endsWith(l.suffix))
+  if (ownLayer) text = wrapLayerPage(text, ownLayer.css)
 
   text = stripDroppedLinks(text, dropped)
   fs.writeFileSync(to, text)
