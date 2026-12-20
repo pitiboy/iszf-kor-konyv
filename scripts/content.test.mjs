@@ -87,9 +87,17 @@ test("navigation labels: topics stay 'téma', units are 'fejezet'", () => {
   assert.match(unitPage, /page-nav-label">Következő fejezet:<\/span> \[\[t\/index/)
 })
 
-test("layer pages get their chapter's previous/next buttons", () => {
+test("layer pages step through the sibling layers, the ends lead to the neighbouring chapters", () => {
   const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
   execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
-  const own = fs.readFileSync(path.join(out, "t/e-2-magyarazat.md"), "utf8")
-  assert.match(own, /page-nav-label">Következő fejezet:<\/span> \[\[t\/index\|Téma →\]\]/)
+  const page = (f) => fs.readFileSync(path.join(out, f), "utf8")
+  const mid = page("t/e-2-magyarazat.md")
+  assert.match(mid, /Előző réteg:<\/span> \[\[t\/e-1-megnyilatkozas\|← Megnyilatkozás\]\]/)
+  assert.match(mid, /Következő réteg:<\/span> \[\[t\/e-3-tomor-ontologia\|Tömör ontológia →\]\]/)
+  const last = page("t/e-3-tomor-ontologia.md")
+  assert.match(last, /Előző réteg:<\/span> \[\[t\/e-2-magyarazat/)
+  assert.match(last, /Következő fejezet:<\/span> \[\[t\/index\|Téma →\]\]/)
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "public"])
+  assert.match(page("t/e-2-magyarazat.md"), /Következő fejezet:<\/span> \[\[t\/index/)
+  assert.doesNotMatch(page("t/e-2-magyarazat.md"), /Következő réteg/)
 })

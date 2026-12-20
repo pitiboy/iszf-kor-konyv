@@ -112,11 +112,13 @@ function wrapLayerPage(text, css) {
 const NAV_LABELS = {
   "Előző téma": "prev",
   "Előző fejezet": "prev",
+  "Előző réteg": "prev",
+  "Következő réteg": "next",
   "Következő téma": "next",
   "Következő fejezet": "next",
   Következő: "next",
 }
-const NAV_SEGMENT = /^(Előző téma|Előző fejezet|Következő téma|Következő fejezet|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+const NAV_SEGMENT = /^(Előző téma|Előző fejezet|Előző réteg|Következő téma|Következő fejezet|Következő réteg|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
 
 function navCards(text) {
   return text
@@ -263,10 +265,21 @@ for (const rel of files) {
   const ownLayer = LAYERS.find((l) => id.endsWith(l.suffix))
   if (ownLayer) {
     text = wrapLayerPage(text, ownLayer.css)
-    // A layer page gets its chapter's previous/next buttons (the unit note holds that line).
-    const unitFile = path.join(src, id.slice(0, -ownLayer.suffix.length) + ".md")
-    const nav = fs.existsSync(unitFile) && fs.readFileSync(unitFile, "utf8").match(/^(?:Előző|Következő) egység:.*$/m)
-    if (nav) text = text.trimEnd() + "\n\n" + nav[0] + "\n"
+    // Layer pages step through the layers of their chapter. At the ends the button leads to
+    // the previous/next chapter (taken from the unit note), so the reading order is unbroken.
+    const unitId = id.slice(0, -ownLayer.suffix.length)
+    const siblings = layersOf(unitId)
+    const at = siblings.findIndex((l) => l.suffix === ownLayer.suffix)
+    const unitFile = path.join(src, unitId + ".md")
+    const unitNav = fs.existsSync(unitFile) ? fs.readFileSync(unitFile, "utf8") : ""
+    const chapter = (label) => unitNav.match(new RegExp(`^(?:.*·\\s*)?${label} egység:\\s*(\\[\\[[^\\]]+\\]\\])`, "m"))?.[1]
+    const layerLink = (l) => `[[${unitId + l.suffix}|${l.label}]]`
+    const segments = []
+    if (at > 0) segments.push(`Előző réteg: ${layerLink(siblings[at - 1])}`)
+    else if (chapter("Előző")) segments.push(`Előző egység: ${chapter("Előző")}`)
+    if (at >= 0 && at < siblings.length - 1) segments.push(`Következő réteg: ${layerLink(siblings[at + 1])}`)
+    else if (chapter("Következő")) segments.push(`Következő egység: ${chapter("Következő")}`)
+    if (segments.length) text = text.trimEnd() + "\n\n" + segments.join(" · ") + "\n"
   }
 
   text = stripDroppedLinks(text, dropped)
