@@ -32,11 +32,12 @@ const LAYER_LIST_HEADING = "## A három réteg"
 // Unit navigation line ("previous unit" / "next unit") that the inlined layers go above.
 const UNIT_NAV = /\n(?:Előző|Következő) egység/
 
-// Topics keep the name "téma". Only the unit navigation labels are shortened: units are shown
-// by title, nested under their topic, so "Előző egység" is just "Előző".
+// Topics keep the name "téma"; a unit is a "fejezet" (chapter) of its topic. Only the displayed
+// navigation labels change, the content repo keeps its own words.
 const RELABEL = {
-  "Előző egység": "Előző",
-  "Következő egység": "Következő",
+  "Előző egység": "Előző fejezet",
+  "Következő egység": "Következő fejezet",
+  Egység: "Fejezet",
 }
 const RELABEL_RE = new RegExp(`(^|·\\s*)(${Object.keys(RELABEL).join("|")}):(?=\\s*\\[\\[)`, "gm")
 const relabel = (text) => text.replace(RELABEL_RE, (_, pre, label) => `${pre}${RELABEL[label]}:`)
@@ -110,11 +111,12 @@ function wrapLayerPage(text, css) {
 // Runs after relabel(), so it sees the site's labels.
 const NAV_LABELS = {
   "Előző téma": "prev",
-  Előző: "prev",
+  "Előző fejezet": "prev",
   "Következő téma": "next",
+  "Következő fejezet": "next",
   Következő: "next",
 }
-const NAV_SEGMENT = /^(Előző téma|Előző|Következő téma|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+const NAV_SEGMENT = /^(Előző téma|Előző fejezet|Következő téma|Következő fejezet|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
 
 function navCards(text) {
   return text
@@ -259,7 +261,13 @@ for (const rel of files) {
   if (id.endsWith("/index") && /\[\[/.test(text)) text = text.trimEnd() + "\n\n" + OWN_LISTING + "\n"
 
   const ownLayer = LAYERS.find((l) => id.endsWith(l.suffix))
-  if (ownLayer) text = wrapLayerPage(text, ownLayer.css)
+  if (ownLayer) {
+    text = wrapLayerPage(text, ownLayer.css)
+    // A layer page gets its chapter's previous/next buttons (the unit note holds that line).
+    const unitFile = path.join(src, id.slice(0, -ownLayer.suffix.length) + ".md")
+    const nav = fs.existsSync(unitFile) && fs.readFileSync(unitFile, "utf8").match(/^(?:Előző|Következő) egység:.*$/m)
+    if (nav) text = text.trimEnd() + "\n\n" + nav[0] + "\n"
+  }
 
   text = stripDroppedLinks(text, dropped)
   text = navCards(relabel(text))
