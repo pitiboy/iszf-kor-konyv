@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Minden AI-ügynökre (Claude Code, Cursor, Codex, Copilot stb.) ugyanazok a szabályok vonatkoznak: lásd **[CLAUDE.md](CLAUDE.md)**.
+The same rules apply to every AI agent (Claude Code, Cursor, Codex, Copilot, …): see **[CLAUDE.md](CLAUDE.md)**.
 
-Röviden:
-- Magyarul kommunikálj.
-- A könyv szövege nem ebben a repóban van, és nem is kerülhet ide.
-- Két változat van (`kulso`, `belso`); a külsőbe nem kerülhet tömör ontológia.
-- Titok soha nem kerül a repóba.
-- Commit előtt: `node --test scripts/*.test.mjs` és mindkét változat buildje.
+In short:
+- Only the book's text is Hungarian; code, config, CI, docs and commits are English.
+- The book's text is not in this repo and must never be added.
+- Two variants: `internal` and `public`; the public one never contains the ontology layer.
+- No secrets in the repo.
+- Before committing: `npm run test:scripts` and both variant builds.

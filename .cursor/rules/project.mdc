@@ -1,0 +1,12 @@
+---
+description: Project ground rules (all files)
+alwaysApply: true
+---
+
+The source of truth is `CLAUDE.md` at the repo root. Follow it. In short:
+
+- Only the book's text is Hungarian; code, config, CI, docs and commits are English.
+- The book's text is not in this repo and must never be added.
+- Two variants: `internal` and `public` (no ontology layer).
+- No secrets in the repo.
+- Before committing: `npm run test:scripts` and both variant builds.

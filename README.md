@@ -1,57 +1,61 @@
-# Az Igaz Szeretet Forrás KÖR Könyve – weboldal
+# Az Igaz Szeretet Forrás KÖR Könyve – website
 
-Ez a repó a könyv weboldalának **kódja**: a Quartz-alapú oldal, a build-szkriptek, a CI és a szabályrendszer.
-A könyv **szövege** a privát [`iszf-kor-konyv-tartalom`](https://github.com/pitiboy/iszf-kor-konyv-tartalom) repóban él.
+This repo is the **code** of the book's website: the Quartz site, build scripts, CI and the rules for contributors and AI agents.
+The book's **text** lives in the private [`iszf-kor-konyv-tartalom`](https://github.com/pitiboy/iszf-kor-konyv-tartalom) repo.
 
-## Két változat
+## Language
 
-| Változat | Rétegek | Hol |
+Only the book's text (and the reader-facing site labels) is Hungarian. Everything else – code, config, CI, docs, commits – is English.
+
+## Variants
+
+| Variant | Layers | Where |
 |---|---|---|
-| `kulso` | megnyilatkozás, magyarázat | nyilvános Cloudflare Pages projekt: `iszf-kor-konyv` |
-| `belso` | megnyilatkozás, magyarázat, tömör ontológia | Cloudflare Pages projekt: `iszf-kor-konyv-belso`, Cloudflare Access mögött |
+| `internal` | revelation, explanation, ontology | Cloudflare Pages project `iszf-kor-konyv-belso`, behind Cloudflare Access. Always built. |
+| `public` | revelation, explanation | Cloudflare Pages project `iszf-kor-konyv`, no login. Built only when `DEPLOY_PUBLIC` is on. |
 
-A külső változat csak akkor épül és élesedik, ha a `DEPLOY_PUBLIC` Actions-változó (Settings → Secrets and variables → Actions → **Variables**) értéke `true` vagy `1`. Üresen vagy más értékkel csak a belső épül. A változót abban a repóban kell beállítani, ahonnan a futás indul (szövegváltozásnál a tartalomrepóban).
+`DEPLOY_PUBLIC` is an Actions **variable** (Settings → Secrets and variables → Actions → Variables). `true` or `1` (case-insensitive) builds and deploys the public variant; empty or anything else skips it. Set it in the repo the run starts from – for text changes that is the content repo.
 
-Mindkét változatban az egység oldala egymás után, egy oldalon mutatja a rétegeket, hogy megmaradjon a könyv ritmusa. A rétegek külön oldala is megmarad a gráf és a hivatkozások miatt.
+In both variants a unit page shows its layers one after another, so the rhythm of the book is kept. Each layer also keeps its own page for the graph and backlinks.
 
-## Futtatás a saját gépen
+## Running locally
 
-Kell: Node.js 22.22 vagy újabb, npm 10.9.2 vagy újabb, és a két repó egymás mellett:
+Requires Node.js 22.22+ and npm 10.9.2+, with both repos side by side:
 
 ```
-munka/
-  iszf-kor-konyv/            ← ez a repó
-  iszf-kor-konyv-tartalom/   ← a szöveg
+work/
+  iszf-kor-konyv/            ← this repo
+  iszf-kor-konyv-tartalom/   ← the text
 ```
 
 ```bash
 npm ci
-npm run dev          # belső változat, http://localhost:8080
-npm run dev:kulso    # külső változat
-npm run tartalom:ellenorzes
+npm run dev            # internal variant, http://localhost:8080
+npm run dev:public     # public variant
+npm run content:check  # validate links, frontmatter, footnotes
+npm run test:scripts
 ```
 
-Ha a tartalom máshol van: `TARTALOM_DIR=/út/a/content npm run dev`.
+If the content is elsewhere: `CONTENT_DIR=/path/to/content npm run dev`.
 
-A build előtt a szöveg a `/tmp/iszf-tartalom-<változat>` mappába kerül (a repón kívül, mert a Quartz kihagyja a `.gitignore`-ban lévő fájlokat). Szöveget soha ne a kódrepóban szerkessz.
+The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, because Quartz skips files listed in `.gitignore`. Never edit the text in this repo.
 
-## Szerkezet
+## Layout
 
-- `quartz/`, `quartz.ts`, `quartz.config.yaml`: a Quartz v5 (MIT licenc) és a beállításai
-- `scripts/prepare-content.mjs`: a tartalomrepóból elkészíti a `content/` mappát egy változathoz
-- `scripts/check-content.mjs`: hivatkozások, frontmatter, lábjegyzetek, URL-ütközések ellenőrzése
-- `.github/workflows/build-deploy.yml`: build és élesítés (a tartalomrepó is ezt hívja)
-- `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: szabályok AI-ügynököknek
+- `quartz/`, `quartz.ts`, `quartz.config.yaml`: Quartz v5 (MIT) and its configuration
+- `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
+- `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
+- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too)
+- `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
 
-## Élesítés beállítása (egyszer)
+## Deployment setup (once)
 
-1. **Deploy kulcs a tartalomhoz.** `ssh-keygen -t ed25519 -f tartalom_deploy -N ""`. A `tartalom_deploy.pub` megy a tartalomrepó *Settings → Deploy keys* részébe, írási jog **nélkül**. A `tartalom_deploy` privát fele ennek a repónak a `CONTENT_DEPLOY_KEY` titka lesz.
-2. **Cloudflare.** API token *Account → Cloudflare Pages → Edit* joggal. A két Pages projektet (`iszf-kor-konyv`, `iszf-kor-konyv-belso`) az első élesítés magától létrehozza. Mindkét repóban titokként: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-3. **Cloudflare Access.** Zero Trust → Access → Applications: a `iszf-kor-konyv-belso.pages.dev` (és az előnézeti `*.iszf-kor-konyv-belso.pages.dev`) elé egy alkalmazás, belépés e-mail kóddal vagy Google-lal, a megengedett címek listájával.
-4. A `quartz.config.yaml`-ban a `baseUrl` legyen a végleges cím.
+1. **Content deploy key** (only for builds started from this repo). `ssh-keygen -t ed25519 -f content_deploy -N ""`. Add `content_deploy.pub` to the content repo under *Settings → Deploy keys*, **without** write access. Store the private `content_deploy` as this repo's `CONTENT_DEPLOY_KEY` secret.
+2. **Cloudflare.** An API token with *Account → Cloudflare Pages → Edit*. Store `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as secrets in both repos. The first deploy creates the Pages projects.
+3. **Cloudflare Access.** Zero Trust → Access → Applications → Self-hosted, public hostnames (custom input) `iszf-kor-konyv-belso.pages.dev` and `*.iszf-kor-konyv-belso.pages.dev`, an Allow policy listing the permitted emails, login with One-time PIN. The Pages project must exist first.
 
-Titok nélkül is lefut a build, csak az élesítés marad ki. A kész oldal ilyenkor artifactként letölthető az Actions oldalán.
+Without the secrets the build still runs and the deploy is skipped; the site is then downloadable as a workflow artifact.
 
-## Feladatok
+## Tasks
 
-A tervet a [projekttábla](https://github.com/users/pitiboy/projects/5) és az issue-k milestone-jai követik (1. Alapok … 6. Saját gráf és AI).
+Tracked on the [project board](https://github.com/users/pitiboy/projects/5) and in the issues' milestones.

@@ -1,22 +1,22 @@
-# Build és élesítés.
+# Build and deploy.
 #
-# Két helyről indul:
-#  - ebből a repóból (kód, felület változik): push a main-re, vagy kézzel
-#  - a privát tartalomrepóból (szöveg változik): az ottani workflow ezt hívja meg (workflow_call)
+# Triggered from two places:
+#  - this repo (code / UI changes): push to main, pull requests, or manually
+#  - the private content repo (text changes): its workflow calls this one (workflow_call)
 #
-# Változatok:
-#  - belso: mindhárom réteg, Cloudflare Access mögött. Mindig épül.
-#  - kulso: megnyilatkozás + magyarázat, nyilvános. Csak akkor épül és élesedik,
-#    ha a DEPLOY_PUBLIC Actions-változó értéke `true` vagy `1` (kis- és nagybetű mindegy).
-#    Üresen vagy bármi más értékkel kimarad. A változót abban a repóban kell beállítani,
-#    ahonnan a futás indul (Settings → Secrets and variables → Actions → Variables).
+# Variants:
+#  - internal: all three layers, behind Cloudflare Access. Always built.
+#  - public:   revelation + explanation only, no login. Built and deployed only when the
+#              DEPLOY_PUBLIC Actions variable is `true` or `1` (case-insensitive). Empty or
+#              any other value skips it. Set the variable in the repo the run starts from
+#              (Settings → Secrets and variables → Actions → Variables).
 #
-# Szükséges titkok (Settings → Secrets and variables → Actions):
-#  - CONTENT_DEPLOY_KEY: a tartalomrepó csak olvasható deploy kulcsának privát fele
-#    (csak ebben a repóban kell; a tartalomrepóból hívva a saját tokenje elég)
-#  - CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: mindkét repóban
-# Ha a Cloudflare-titkok hiányoznak, a build lefut, csak az élesítés marad ki.
-name: Build és élesítés
+# Secrets (Settings → Secrets and variables → Actions → Secrets):
+#  - CONTENT_DEPLOY_KEY: private half of the content repo's read-only deploy key
+#    (only needed here; when called from the content repo its own token is enough)
+#  - CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: in both repos
+# Without the Cloudflare secrets the build still runs and only the deploy is skipped.
+name: Build and deploy
 
 on:
   push:
@@ -39,46 +39,47 @@ concurrency:
 env:
   CODE_REPO: pitiboy/iszf-kor-konyv
   CONTENT_REPO: pitiboy/iszf-kor-konyv-tartalom
-  CF_PROJECT_KULSO: iszf-kor-konyv
-  CF_PROJECT_BELSO: iszf-kor-konyv-belso
+  # Cloudflare Pages project names. Changing them breaks the Access application.
+  CF_PROJECT_PUBLIC: iszf-kor-konyv
+  CF_PROJECT_INTERNAL: iszf-kor-konyv-belso
 
 jobs:
-  valtozatok:
+  variants:
     runs-on: ubuntu-latest
     outputs:
-      lista: ${{ steps.v.outputs.lista }}
+      list: ${{ steps.v.outputs.list }}
     steps:
       - id: v
         env:
           DEPLOY_PUBLIC: ${{ vars.DEPLOY_PUBLIC }}
         run: |
-          ertek=$(echo "$DEPLOY_PUBLIC" | tr '[:upper:]' '[:lower:]' | xargs)
-          if [ "$ertek" = "true" ] || [ "$ertek" = "1" ]; then
-            echo 'lista=["belso","kulso"]' >> "$GITHUB_OUTPUT"
-            echo "::notice::DEPLOY_PUBLIC=$DEPLOY_PUBLIC, a külső változat is épül és élesedik."
+          value=$(echo "$DEPLOY_PUBLIC" | tr '[:upper:]' '[:lower:]' | xargs)
+          if [ "$value" = "true" ] || [ "$value" = "1" ]; then
+            echo 'list=["internal","public"]' >> "$GITHUB_OUTPUT"
+            echo "::notice::DEPLOY_PUBLIC=$DEPLOY_PUBLIC, building and deploying the public variant too."
           else
-            echo 'lista=["belso"]' >> "$GITHUB_OUTPUT"
-            echo "::notice::DEPLOY_PUBLIC nincs bekapcsolva, csak a belső változat épül."
+            echo 'list=["internal"]' >> "$GITHUB_OUTPUT"
+            echo "::notice::DEPLOY_PUBLIC is off, building the internal variant only."
           fi
 
   build:
-    needs: valtozatok
+    needs: variants
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        valtozat: ${{ fromJSON(needs.valtozatok.outputs.lista) }}
+        variant: ${{ fromJSON(needs.variants.outputs.list) }}
     steps:
-      - name: Kód letöltése
+      - name: Check out code
         uses: actions/checkout@v7
         with:
           repository: ${{ env.CODE_REPO }}
-          path: kod
+          path: code
 
-      - name: Elérhető-e a tartalom?
-        id: t
+      - name: Is the content reachable?
+        id: content
         env:
           KEY: ${{ secrets.CONTENT_DEPLOY_KEY }}
         run: |
@@ -86,66 +87,66 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           else
             echo "ok=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Nincs CONTENT_DEPLOY_KEY titok, ezért a tartalom nélkül csak a szkripttesztek futnak. Beállítás: README, Élesítés beállítása."
+            echo "::notice::No CONTENT_DEPLOY_KEY secret, skipping the content build. See README, Deployment setup."
           fi
 
-      - name: Tartalom letöltése (a tartalomrepóból hívva)
+      - name: Check out content (called from the content repo)
         if: github.repository == env.CONTENT_REPO
         uses: actions/checkout@v7
         with:
-          path: tartalom
+          path: content-repo
 
-      - name: Tartalom letöltése (deploy kulccsal)
-        if: github.repository != env.CONTENT_REPO && steps.t.outputs.ok == 'true'
+      - name: Check out content (with deploy key)
+        if: github.repository != env.CONTENT_REPO && steps.content.outputs.ok == 'true'
         uses: actions/checkout@v7
         with:
           repository: ${{ env.CONTENT_REPO }}
           ssh-key: ${{ secrets.CONTENT_DEPLOY_KEY }}
-          path: tartalom
+          path: content-repo
 
       - uses: actions/setup-node@v7
         with:
-          node-version-file: kod/.node-version
+          node-version-file: code/.node-version
           cache: npm
-          cache-dependency-path: kod/package-lock.json
+          cache-dependency-path: code/package-lock.json
 
-      - name: Függőségek
-        if: steps.t.outputs.ok == 'true'
-        working-directory: kod
+      - name: Install dependencies
+        if: steps.content.outputs.ok == 'true'
+        working-directory: code
         run: npm ci --no-audit --no-fund
 
-      - name: Tartalom ellenőrzése
-        if: steps.t.outputs.ok == 'true'
-        working-directory: kod
-        run: node scripts/check-content.mjs ../tartalom/content
+      - name: Validate content
+        if: steps.content.outputs.ok == 'true'
+        working-directory: code
+        run: node scripts/check-content.mjs ../content-repo/content
 
-      - name: Tartalom előkészítése (${{ matrix.valtozat }})
-        if: steps.t.outputs.ok == 'true'
-        working-directory: kod
-        run: node scripts/prepare-content.mjs ../tartalom/content "$RUNNER_TEMP/tartalom-${{ matrix.valtozat }}" ${{ matrix.valtozat }}
+      - name: Prepare content (${{ matrix.variant }})
+        if: steps.content.outputs.ok == 'true'
+        working-directory: code
+        run: node scripts/prepare-content.mjs ../content-repo/content "$RUNNER_TEMP/content-${{ matrix.variant }}" ${{ matrix.variant }}
 
       - name: Quartz build
-        if: steps.t.outputs.ok == 'true'
-        working-directory: kod
-        # A tartalom a repón kívüli mappába kerül, mert a Quartz kihagyja a .gitignore-ban lévő fájlokat.
+        if: steps.content.outputs.ok == 'true'
+        working-directory: code
         env:
-          BASE_URL: ${{ matrix.valtozat == 'belso' && 'iszf-kor-konyv-belso.pages.dev' || 'iszf-kor-konyv.pages.dev' }}
+          BASE_URL: ${{ matrix.variant == 'internal' && 'iszf-kor-konyv-belso.pages.dev' || 'iszf-kor-konyv.pages.dev' }}
+        # The content goes to a folder outside the repo, because Quartz skips .gitignore'd files.
         run: |
           sed -i "s|^  baseUrl: .*|  baseUrl: $BASE_URL|" quartz.config.yaml
-          npx quartz build -d "$RUNNER_TEMP/tartalom-${{ matrix.valtozat }}" -o public
+          npx quartz build -d "$RUNNER_TEMP/content-${{ matrix.variant }}" -o public
           n=$(find public -name '*.html' | wc -l)
-          echo "HTML-oldalak: $n"
-          if [ "$n" -lt 50 ]; then echo "::error::Gyanúsan kevés oldal készült ($n), a tartalom valószínűleg nem került be."; exit 1; fi
+          echo "HTML pages: $n"
+          if [ "$n" -lt 50 ]; then echo "::error::Suspiciously few pages ($n); the content was probably not picked up."; exit 1; fi
 
       - uses: actions/upload-artifact@v7
-        if: steps.t.outputs.ok == 'true'
+        if: steps.content.outputs.ok == 'true'
         with:
-          name: oldal-${{ matrix.valtozat }}
-          path: kod/public
+          name: site-${{ matrix.variant }}
+          path: code/public
           retention-days: 7
 
   deploy:
-    needs: [valtozatok, build]
+    needs: [variants, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -153,22 +154,22 @@ jobs:
       deployments: write
     strategy:
       matrix:
-        valtozat: ${{ fromJSON(needs.valtozatok.outputs.lista) }}
+        variant: ${{ fromJSON(needs.variants.outputs.list) }}
     steps:
-      - name: Van-e Cloudflare-titok és tartalom?
+      - name: Are the Cloudflare secrets and the content available?
         id: cf
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           KEY: ${{ secrets.CONTENT_DEPLOY_KEY }}
         run: |
           ok=false
-          if [ -n "$TOKEN" ] && { [ "${{ github.repository }}" = "pitiboy/iszf-kor-konyv-tartalom" ] || [ -n "$KEY" ]; }; then ok=true; fi
+          if [ -n "$TOKEN" ] && { [ "${{ github.repository }}" = "$CONTENT_REPO" ] || [ -n "$KEY" ]; }; then ok=true; fi
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v8
         if: steps.cf.outputs.ok == 'true'
         with:
-          name: oldal-${{ matrix.valtozat }}
+          name: site-${{ matrix.variant }}
           path: public
 
       - uses: actions/setup-node@v7
@@ -176,19 +177,19 @@ jobs:
         with:
           node-version: 22
 
-      - name: Élesítés Cloudflare Pagesre
+      - name: Deploy to Cloudflare Pages
         if: steps.cf.outputs.ok == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PROJECT: ${{ matrix.valtozat == 'belso' && env.CF_PROJECT_BELSO || env.CF_PROJECT_KULSO }}
+          PROJECT: ${{ matrix.variant == 'internal' && env.CF_PROJECT_INTERNAL || env.CF_PROJECT_PUBLIC }}
           BRANCH: ${{ github.ref_name }}
         run: |
-          # A projektet első alkalommal létrehozza; ha már létezik, ez a lépés csak jelez.
+          # Creates the project on the first run; afterwards this step only reports that it exists.
           npx --yes wrangler@4 pages project create "$PROJECT" --production-branch=main \
-            || echo "A(z) $PROJECT projekt már létezik."
+            || echo "Project $PROJECT already exists."
           npx --yes wrangler@4 pages deploy public --project-name="$PROJECT" --branch="$BRANCH"
 
-      - name: Kimaradt élesítés
+      - name: Deploy skipped
         if: steps.cf.outputs.ok != 'true'
-        run: echo "::notice::Nincs CLOUDFLARE_API_TOKEN, az élesítés kimarad. A build eredménye letölthető artifactként."
+        run: echo "::notice::No CLOUDFLARE_API_TOKEN (or no content), skipping deploy. The built site is available as a workflow artifact."

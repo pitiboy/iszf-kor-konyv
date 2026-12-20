@@ -1,12 +1,12 @@
-## Mit változtat?
+## What does it change?
 
-## Melyik issue?
+## Which issue?
 
 Closes #
 
-## Ellenőrzés
+## Checks
 
-- [ ] `node --test scripts/*.test.mjs`
-- [ ] belső változat lefordul, figyelmeztetés nélkül
-- [ ] külső változat lefordul, nincs benne tömör ontológia
-- [ ] nincs könyvszöveg és titok a változtatásban
+- [ ] `npm run test:scripts`
+- [ ] internal variant builds without warnings
+- [ ] public variant builds and contains no ontology layer
+- [ ] no book text and no secrets in the change

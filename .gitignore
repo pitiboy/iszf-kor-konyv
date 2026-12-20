@@ -12,7 +12,7 @@ replit.nix
 quartz/cli/tui/dist/
 .turbo/
 
-# A tartalom a privát iszf-kor-konyv-tartalom repóban él, ide csak build előtt másoljuk.
+# The text lives in the private iszf-kor-konyv-tartalom repo; never commit it here.
 content/
 .env
 .dev.vars

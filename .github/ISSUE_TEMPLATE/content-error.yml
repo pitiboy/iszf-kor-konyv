@@ -1,0 +1,17 @@
+name: Content error
+description: Typo, broken link or missing footnote in the book's text
+labels: ["content"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where?
+      description: Page title or file path (e.g. 11-szeretet/01-szeretet-2-magyarazat). Don't paste longer passages of the text.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong, and what would be correct?
+    validations:
+      required: true

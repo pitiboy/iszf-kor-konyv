@@ -1,6 +1,6 @@
 {
   "name": "iszf-kor-konyv",
-  "description": "Az Igaz Szeretet Forrás KÖR Könyve – a weboldal (Quartz)",
+  "description": "Az Igaz Szeretet Forrás KÖR Könyve - website (Quartz)",
   "private": true,
   "version": "5.5.0",
   "type": "module",
@@ -17,11 +17,12 @@
     "test": "tsx --test",
     "install-plugins": "npx tsx ./quartz/plugins/loader/install-plugins.ts",
     "prebuild": "npm run install-plugins",
-    "tartalom:belso": "node scripts/prepare-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content} /tmp/iszf-tartalom-belso belso",
-    "tartalom:kulso": "node scripts/prepare-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content} /tmp/iszf-tartalom-kulso kulso",
-    "tartalom:ellenorzes": "node scripts/check-content.mjs ${TARTALOM_DIR:-../iszf-kor-konyv-tartalom/content}",
-    "dev": "npm run tartalom:belso && npx quartz build -d /tmp/iszf-tartalom-belso --serve",
-    "dev:kulso": "npm run tartalom:kulso && npx quartz build -d /tmp/iszf-tartalom-kulso --serve"
+    "content:internal": "node scripts/prepare-content.mjs ${CONTENT_DIR:-../iszf-kor-konyv-tartalom/content} /tmp/iszf-content-internal internal",
+    "content:public": "node scripts/prepare-content.mjs ${CONTENT_DIR:-../iszf-kor-konyv-tartalom/content} /tmp/iszf-content-public public",
+    "content:check": "node scripts/check-content.mjs ${CONTENT_DIR:-../iszf-kor-konyv-tartalom/content}",
+    "dev": "npm run content:internal && npx quartz build -d /tmp/iszf-content-internal --serve",
+    "dev:public": "npm run content:public && npx quartz build -d /tmp/iszf-content-public --serve",
+    "test:scripts": "node --test scripts/*.test.mjs"
   },
   "engines": {
     "npm": ">=10.9.2",

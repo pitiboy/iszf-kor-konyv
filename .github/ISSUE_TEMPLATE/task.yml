@@ -1,0 +1,23 @@
+name: Task
+description: New work on the site, the infrastructure or the content
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is the task?
+      description: One or two sentences on what should be different at the end.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: When is it done?
+      description: Verifiable criteria, as a list.
+  - type: dropdown
+    id: repo
+    attributes:
+      label: Which repo does it affect?
+      options:
+        - code (iszf-kor-konyv)
+        - content (iszf-kor-konyv-tartalom)
+        - both

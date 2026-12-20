@@ -1,29 +1,38 @@
 #!/usr/bin/env node
-// A tartalomrepó jegyzeteiből elkészíti a Quartz `content/` mappáját egy adott változathoz.
+// Builds the Quartz input folder for one site variant from the content repo.
 //
-//   node scripts/prepare-content.mjs <forrás-mappa> <cél-mappa> <belso|kulso>
+//   node scripts/prepare-content.mjs <source-dir> <target-dir> <internal|public>
 //
-// belso: mindhárom réteg (megnyilatkozás, magyarázat, tömör ontológia)
-// kulso: a tömör ontológia nélkül
+// internal: all three layers (revelation, explanation, ontology)
+// public:   without the ontology layer; links pointing to it are removed too
 //
-// Mindkét változatban az egység oldala sorban, egy oldalon mutatja a rétegeket,
-// hogy megmaradjon a könyv ritmusa. A forrásfájlok nem változnak.
+// In both variants the unit page shows its layers one after another on a single
+// page, so the rhythm of the book is preserved. Source files are never modified.
+//
+// Strings in LAYERS[].label and SEE_ALSO are reader-facing and stay Hungarian.
 import fs from "node:fs"
 import path from "node:path"
 
-const [src, dest, variant = "belso"] = process.argv.slice(2)
-if (!src || !dest || !["belso", "kulso"].includes(variant)) {
-  console.error("Használat: prepare-content.mjs <forrás> <cél> <belso|kulso>")
+const [src, dest, variant = "internal"] = process.argv.slice(2)
+if (!src || !dest || !["internal", "public"].includes(variant)) {
+  console.error("Usage: prepare-content.mjs <source-dir> <target-dir> <internal|public>")
   process.exit(2)
 }
 
 const LAYERS = [
-  { suffix: "-1-megnyilatkozas", label: "Megnyilatkozás", fn: "m" },
-  { suffix: "-2-magyarazat", label: "Magyarázat", fn: "y" },
-  { suffix: "-3-tomor-ontologia", label: "Tömör ontológia", fn: "o" },
+  { suffix: "-1-megnyilatkozas", label: "Megnyilatkozás", footnotePrefix: "m" },
+  { suffix: "-2-magyarazat", label: "Magyarázat", footnotePrefix: "y" },
+  { suffix: "-3-tomor-ontologia", label: "Tömör ontológia", footnotePrefix: "o" },
 ]
-const ONTO = "-3-tomor-ontologia"
-const isDropped = (rel) => variant === "kulso" && rel.replace(/\.md$/, "").endsWith(ONTO)
+const ONTOLOGY_SUFFIX = "-3-tomor-ontologia"
+const SEE_ALSO = "Külön oldalon"
+// Section of the unit note that only lists the layer links; replaced by the inlined layers.
+const LAYER_LIST_HEADING = "## A három réteg"
+// Unit navigation line ("previous unit" / "next unit") that the inlined layers go above.
+const UNIT_NAV = /\n(?:Előző|Következő) egység/
+
+const isDropped = (rel) =>
+  variant === "public" && rel.replace(/\.md$/, "").endsWith(ONTOLOGY_SUFFIX)
 
 function walk(dir, base = dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -40,8 +49,8 @@ function splitFrontmatter(text) {
   return m ? { fm: m[0], body: text.slice(m[0].length) } : { fm: "", body: text }
 }
 
-// Egy réteg törzse: a H1 utáni szöveg a lábléc (utolsó önálló `---`) előttig,
-// a lábjegyzetek egyedi előtaggal, hogy több réteg egy oldalon ne ütközzön.
+// Body of a layer note: everything after the H1 up to the footer (the last standalone `---`).
+// Footnotes get a per-layer prefix so several layers can share one page without collisions.
 function layerBody(text, prefix) {
   let { body } = splitFrontmatter(text)
   body = body.replace(/^\s*# .*\n/, "")
@@ -52,9 +61,13 @@ function layerBody(text, prefix) {
   })
   const lines = body.split("\n")
   let cut = -1
-  for (let i = lines.length - 1; i >= 0; i--) if (lines[i].trim() === "---") { cut = i; break }
+  for (let i = lines.length - 1; i >= 0; i--)
+    if (lines[i].trim() === "---") {
+      cut = i
+      break
+    }
   let main = (cut >= 0 ? lines.slice(0, cut) : lines).join("\n").trim()
-  // a rétegen belüli címek egy szinttel lejjebb kerülnek
+  // headings inside a layer move one level down
   main = main.replace(/^(#{1,5}) /gm, "#$1 ")
   const rename = (s) => s.replace(/\[\^([^\]]+)\]/g, `[^${prefix}$1]`)
   return rename(main) + (defs.length ? "\n\n" + defs.map(rename).join("\n") : "")
@@ -66,13 +79,23 @@ function stripDroppedLinks(text, dropped) {
   const out = []
   for (const line of text.split("\n")) {
     let removed = false
-    const nl = line.replace(re, (all, target) => {
-      if (dropped.has(target.replace(/\.md$/, ""))) { removed = true; return "" }
+    const next = line.replace(re, (all, target) => {
+      if (dropped.has(target.replace(/\.md$/, ""))) {
+        removed = true
+        return ""
+      }
       return all
     })
-    if (!removed) { out.push(line); continue }
-    // a megmaradt sor rendbetétele: üres listaelem vagy felsorolás-maradék
-    const cleaned = nl.replace(/\s*·\s*(·\s*)+/g, " · ").replace(/(:\s*)·\s*/g, "$1").replace(/\s*·\s*$/, "").replace(/,\s*$/, "")
+    if (!removed) {
+      out.push(line)
+      continue
+    }
+    // tidy up what is left: empty list items and dangling separators
+    const cleaned = next
+      .replace(/\s*·\s*(·\s*)+/g, " · ")
+      .replace(/(:\s*)·\s*/g, "$1")
+      .replace(/\s*·\s*$/, "")
+      .replace(/,\s*$/, "")
     if (/^\s*[-*]\s*[^\[]*:\s*$/.test(cleaned) || /^\s*[-*]\s*$/.test(cleaned)) continue
     out.push(cleaned)
   }
@@ -80,8 +103,8 @@ function stripDroppedLinks(text, dropped) {
 }
 
 const files = walk(src)
-const noteSet = new Set(files.filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")))
-const dropped = new Set([...noteSet].filter((n) => isDropped(n + ".md")))
+const notes = new Set(files.filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")))
+const dropped = new Set([...notes].filter((n) => isDropped(n + ".md")))
 
 fs.rmSync(dest, { recursive: true, force: true })
 let written = 0
@@ -90,24 +113,35 @@ for (const rel of files) {
   const from = path.join(src, rel)
   const to = path.join(dest, rel)
   fs.mkdirSync(path.dirname(to), { recursive: true })
-  if (!rel.endsWith(".md")) { fs.copyFileSync(from, to); continue }
+  if (!rel.endsWith(".md")) {
+    fs.copyFileSync(from, to)
+    continue
+  }
 
   let text = fs.readFileSync(from, "utf8")
   const id = rel.replace(/\.md$/, "")
   const { fm } = splitFrontmatter(text)
 
-  // egységoldal: a rétegek egymás után
-  if (/\n\s*-\s*egyseg\s*\n/.test(fm)) {
+  // unit page: inline the layers one after another
+  if (/\n\s*-\s*unit\s*\n/.test(fm)) {
     const parts = []
-    for (const L of LAYERS) {
-      const layerId = id + L.suffix
-      if (!noteSet.has(layerId) || dropped.has(layerId)) continue
-      const lt = fs.readFileSync(path.join(src, layerId + ".md"), "utf8")
-      parts.push(`## ${L.label}\n\n${layerBody(lt, L.fn)}\n\n<small>Külön oldalon: [[${layerId}|${L.label}]]</small>`)
+    for (const layer of LAYERS) {
+      const layerId = id + layer.suffix
+      if (!notes.has(layerId) || dropped.has(layerId)) continue
+      const layerText = fs.readFileSync(path.join(src, layerId + ".md"), "utf8")
+      parts.push(
+        `## ${layer.label}\n\n${layerBody(layerText, layer.footnotePrefix)}\n\n` +
+          `<small>${SEE_ALSO}: [[${layerId}|${layer.label}]]</small>`,
+      )
     }
     if (parts.length) {
-      text = text.replace(/\n## A három réteg\n[\s\S]*?(?=\n(?:Előző|Következő) egység|\n---\n|$)/, "\n")
-      const marker = text.search(/\n(?:Előző|Következő) egység/)
+      const listStart = text.indexOf("\n" + LAYER_LIST_HEADING + "\n")
+      if (listStart >= 0) {
+        const after = text.slice(listStart + 1)
+        const end = after.search(new RegExp(UNIT_NAV.source + "|\\n---\\n"))
+        text = text.slice(0, listStart) + "\n" + (end >= 0 ? after.slice(end) : "")
+      }
+      const marker = text.search(UNIT_NAV)
       const block = "\n" + parts.join("\n\n") + "\n\n---\n"
       text = marker >= 0 ? text.slice(0, marker) + block + text.slice(marker) : text + block
     }
@@ -117,4 +151,4 @@ for (const rel of files) {
   fs.writeFileSync(to, text)
   written++
 }
-console.log(`prepare-content: ${variant} változat, ${written} jegyzet, ${dropped.size} kihagyva → ${dest}`)
+console.log(`prepare-content: ${variant} variant, ${written} notes, ${dropped.size} dropped -> ${dest}`)

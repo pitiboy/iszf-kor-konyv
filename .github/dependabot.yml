@@ -1,4 +1,4 @@
-# Csak a GitHub Actions frissítései. A Quartz npm-függőségeit a Quartz-frissítéssel együtt kezeljük.
+# GitHub Actions updates only. Quartz's npm dependencies are updated together with Quartz itself.
 version: 2
 updates:
   - package-ecosystem: github-actions
