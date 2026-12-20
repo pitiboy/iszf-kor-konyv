@@ -192,6 +192,23 @@ async function init() {
       }
       a.dataset.rp = statusOf(store.pages[s!], page.w)
     }
+    // A folder (topic, or unit with its layers) gets the summary of the pages inside it: done
+    // when all of them are, started when any is. The folder's own path is not in the DOM, so
+    // this reads the marks already set on its links.
+    for (const folder of document.querySelectorAll<HTMLElement>(".explorer .nav-folder")) {
+      const marks = [...folder.querySelectorAll<HTMLAnchorElement>("a[data-rp]")].map(
+        (a) => a.dataset.rp,
+      )
+      const container = folder.querySelector<HTMLElement>(":scope > .folder-container")
+      if (!container) continue
+      if (!marks.length) {
+        delete container.dataset.rp
+        continue
+      }
+      if (marks.every((m) => m === "done")) container.dataset.rp = "done"
+      else if (marks.some((m) => m !== "unread")) container.dataset.rp = "started"
+      else delete container.dataset.rp
+    }
   }
 
   let depth = rec?.maxScroll ?? 0

@@ -452,6 +452,22 @@ article .topic-units {
     color: var(--secondary);
   }
 }
+.explorer .folder-container[data-rp] .folder-title {
+  &::after {
+    margin-left: 0.4em;
+    font-size: 0.85em;
+    color: var(--secondary);
+  }
+}
+.explorer .folder-container[data-rp="done"] .folder-title::after {
+  content: "✓";
+  font-weight: 700;
+}
+.explorer .folder-container[data-rp="started"] .folder-title::after {
+  content: "◐";
+  opacity: 0.8;
+}
+
 .explorer a[data-rp="done"]::after {
   content: "✓";
   font-weight: 700;
