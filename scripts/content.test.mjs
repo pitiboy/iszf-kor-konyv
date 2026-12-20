@@ -79,11 +79,11 @@ test("topic page: numbered sections with their layers as anchor links, own-listi
   assert.doesNotMatch(fs.readFileSync(path.join(out, "t/index.md"), "utf8"), /ontológia/)
 })
 
-test("navigation labels: topic is 'fejezet', units are plain 'Előző/Következő'", () => {
+test("navigation labels: topics stay 'téma', units are plain 'Előző/Következő'", () => {
   const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
   execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
   const unitPage = fs.readFileSync(path.join(out, "t/e.md"), "utf8")
-  assert.match(unitPage, /^Fejezet: \[\[t\/index/m)
+  assert.match(unitPage, /^Téma: \[\[t\/index/m)
   assert.match(unitPage, /page-nav-label">Következő:<\/span> \[\[t\/index/)
-  assert.doesNotMatch(unitPage, /alfejezet/i)
+  assert.doesNotMatch(unitPage, /fejezet/i)
 })

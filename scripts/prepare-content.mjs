@@ -32,13 +32,11 @@ const LAYER_LIST_HEADING = "## A három réteg"
 // Unit navigation line ("previous unit" / "next unit") that the inlined layers go above.
 const UNIT_NAV = /\n(?:Előző|Következő) egység/
 
-// The site calls a topic "fejezet" (chapter). The content repo keeps its own words; only the
-// displayed navigation labels change. Units are shown by title, nested under their chapter.
+// Topics keep the name "téma". Only the unit navigation labels are shortened: units are shown
+// by title, nested under their topic, so "Előző egység" is just "Előző".
 const RELABEL = {
   "Előző egység": "Előző",
   "Következő egység": "Következő",
-  "Következő téma": "Következő fejezet",
-  Téma: "Fejezet",
 }
 const RELABEL_RE = new RegExp(`(^|·\\s*)(${Object.keys(RELABEL).join("|")}):(?=\\s*\\[\\[)`, "gm")
 const relabel = (text) => text.replace(RELABEL_RE, (_, pre, label) => `${pre}${RELABEL[label]}:`)
@@ -111,12 +109,12 @@ function wrapLayerPage(text, css) {
 // become call-to-action cards (styled in quartz/styles/custom.scss). The whole card is clickable.
 // Runs after relabel(), so it sees the site's labels.
 const NAV_LABELS = {
-  "Előző fejezet": "prev",
+  "Előző téma": "prev",
   Előző: "prev",
-  "Következő fejezet": "next",
+  "Következő téma": "next",
   Következő: "next",
 }
-const NAV_SEGMENT = /^(Előző fejezet|Előző|Következő fejezet|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+const NAV_SEGMENT = /^(Előző téma|Előző|Következő téma|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
 
 function navCards(text) {
   return text
@@ -197,7 +195,7 @@ function topicUnits(text, isUnit, layersOf) {
 const OWN_LISTING = `<span class="own-listing"></span>`
 
 const files = walk(src)
-// Topic pages only link forward ("Következő téma"); derive the previous chapter from that.
+// Topic pages only link forward ("Következő téma"); derive the previous topic from that.
 const prevTopic = {}
 for (const rel of files) {
   if (!rel.endsWith("/index.md")) continue
@@ -254,10 +252,9 @@ for (const rel of files) {
   const layersOf = (unit) => LAYERS.filter((l) => notes.has(unit + l.suffix) && !dropped.has(unit + l.suffix))
   if (/\n\s*-\s*topic\s*\n/.test(fm))
     text = topicUnits(text, (t) => notes.has(t) && layersOf(t).length > 0, layersOf)
-  if (id === "index") text = text.replace(/^## Témák$/m, "## Fejezetek")
   if (prevTopic[id] && notes.has(prevTopic[id])) {
     const title = fs.readFileSync(path.join(src, prevTopic[id] + ".md"), "utf8").match(/^title:\s*"?(.*?)"?\s*$/m)?.[1]
-    if (title) text = text.replace(/^(Következő téma:)/m, `Előző fejezet: [[${prevTopic[id]}|${title}]] · $1`)
+    if (title) text = text.replace(/^(Következő téma:)/m, `Előző téma: [[${prevTopic[id]}|${title}]] · $1`)
   }
   if (id.endsWith("/index") && /\[\[/.test(text)) text = text.trimEnd() + "\n\n" + OWN_LISTING + "\n"
 
