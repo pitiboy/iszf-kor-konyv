@@ -10,6 +10,8 @@ A könyv **szövege** a privát [`iszf-kor-konyv-tartalom`](https://github.com/p
 | `kulso` | megnyilatkozás, magyarázat | nyilvános Cloudflare Pages projekt: `iszf-kor-konyv` |
 | `belso` | megnyilatkozás, magyarázat, tömör ontológia | Cloudflare Pages projekt: `iszf-kor-konyv-belso`, Cloudflare Access mögött |
 
+A külső változat csak akkor épül és élesedik, ha a `DEPLOY_PUBLIC` Actions-változó (Settings → Secrets and variables → Actions → **Variables**) értéke `true` vagy `1`. Üresen vagy más értékkel csak a belső épül. A változót abban a repóban kell beállítani, ahonnan a futás indul (szövegváltozásnál a tartalomrepóban).
+
 Mindkét változatban az egység oldala egymás után, egy oldalon mutatja a rétegeket, hogy megmaradjon a könyv ritmusa. A rétegek külön oldala is megmarad a gráf és a hivatkozások miatt.
 
 ## Futtatás a saját gépen

@@ -4,9 +4,12 @@
 #  - ebből a repóból (kód, felület változik): push a main-re, vagy kézzel
 #  - a privát tartalomrepóból (szöveg változik): az ottani workflow ezt hívja meg (workflow_call)
 #
-# Két változatot épít:
-#  - kulso: megnyilatkozás + magyarázat, nyilvános
-#  - belso: mindhárom réteg, Cloudflare Access mögött
+# Változatok:
+#  - belso: mindhárom réteg, Cloudflare Access mögött. Mindig épül.
+#  - kulso: megnyilatkozás + magyarázat, nyilvános. Csak akkor épül és élesedik,
+#    ha a DEPLOY_PUBLIC Actions-változó értéke `true` vagy `1` (kis- és nagybetű mindegy).
+#    Üresen vagy bármi más értékkel kimarad. A változót abban a repóban kell beállítani,
+#    ahonnan a futás indul (Settings → Secrets and variables → Actions → Variables).
 #
 # Szükséges titkok (Settings → Secrets and variables → Actions):
 #  - CONTENT_DEPLOY_KEY: a tartalomrepó csak olvasható deploy kulcsának privát fele
@@ -40,14 +43,33 @@ env:
   CF_PROJECT_BELSO: iszf-kor-konyv-belso
 
 jobs:
+  valtozatok:
+    runs-on: ubuntu-latest
+    outputs:
+      lista: ${{ steps.v.outputs.lista }}
+    steps:
+      - id: v
+        env:
+          DEPLOY_PUBLIC: ${{ vars.DEPLOY_PUBLIC }}
+        run: |
+          ertek=$(echo "$DEPLOY_PUBLIC" | tr '[:upper:]' '[:lower:]' | xargs)
+          if [ "$ertek" = "true" ] || [ "$ertek" = "1" ]; then
+            echo 'lista=["belso","kulso"]' >> "$GITHUB_OUTPUT"
+            echo "::notice::DEPLOY_PUBLIC=$DEPLOY_PUBLIC, a külső változat is épül és élesedik."
+          else
+            echo 'lista=["belso"]' >> "$GITHUB_OUTPUT"
+            echo "::notice::DEPLOY_PUBLIC nincs bekapcsolva, csak a belső változat épül."
+          fi
+
   build:
+    needs: valtozatok
     runs-on: ubuntu-latest
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        valtozat: [kulso, belso]
+        valtozat: ${{ fromJSON(needs.valtozatok.outputs.lista) }}
     steps:
       - name: Kód letöltése
         uses: actions/checkout@v7
@@ -123,7 +145,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    needs: build
+    needs: [valtozatok, build]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -131,7 +153,7 @@ jobs:
       deployments: write
     strategy:
       matrix:
-        valtozat: [kulso, belso]
+        valtozat: ${{ fromJSON(needs.valtozatok.outputs.lista) }}
     steps:
       - name: Van-e Cloudflare-titok és tartalom?
         id: cf
