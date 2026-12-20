@@ -44,12 +44,24 @@ export function createMdProcessor(ctx: BuildCtx): QuartzMdProcessor {
   )
 }
 
+// Local change (iszf-kor-konyv): remark-rehype's footnote labels are English-only by default.
+// Keep this when upgrading Quartz, or replace it with an upstream i18n option if one appears.
+function footnoteLabels(locale: string | undefined) {
+  if (locale?.startsWith("hu")) {
+    return {
+      footnoteLabel: "Lábjegyzetek",
+      footnoteBackLabel: (i: number) => `Vissza a(z) ${i + 1}. hivatkozáshoz`,
+    }
+  }
+  return {}
+}
+
 export function createHtmlProcessor(ctx: BuildCtx): QuartzHtmlProcessor {
   const transformers = ctx.cfg.plugins.transformers
   return (
     unified()
       // MD AST -> HTML AST
-      .use(remarkRehype, { allowDangerousHtml: true })
+      .use(remarkRehype, { allowDangerousHtml: true, ...footnoteLabels(ctx.cfg.configuration.locale) })
       // HTML AST -> HTML AST transforms
       .use(
         transformers.flatMap((plugin) =>
