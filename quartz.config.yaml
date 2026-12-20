@@ -17,32 +17,39 @@ configuration:
     fontOrigin: googleFonts
     cdnCaching: true
     typography:
-      header: Schibsted Grotesk
-      body: Source Sans Pro
+      title: Cormorant Garamond
+      header: Cormorant Garamond
+      # Light reads as a book (EB Garamond); dark switches the body to Source Sans 3 in custom.scss.
+      body: EB Garamond
       code: IBM Plex Mono
     colors:
+      # Light: "Pergamen és arany" (parchment, navy ink, gold). Dark: "Éjféli Forrás" (midnight
+      # blue, gold), the default. The gold comes from the logo. Layer colours: custom.scss.
       lightMode:
-        light: "#faf8f8"
-        lightgray: "#e5e5e5"
-        gray: "#727272"
-        darkgray: "#4e4e4e"
-        dark: "#2b2b2b"
-        secondary: "#284b63"
-        tertiary: "#587971"
-        highlight: rgba(143, 159, 169, 0.15)
-        textHighlight: "#fff23688"
+        light: "#F7F4EE"
+        lightgray: "#E2DACB"
+        gray: "#6B6457"
+        darkgray: "#2A3E57"
+        dark: "#1F3550"
+        secondary: "#8A6424"
+        tertiary: "#1F3550"
+        highlight: rgba(176, 125, 30, 0.1)
+        textHighlight: "#E9B94966"
       darkMode:
-        light: "#161618"
-        lightgray: "#393639"
-        gray: "#7f7f7f"
-        darkgray: "#d4d4d4"
-        dark: "#ebebec"
-        secondary: "#7b97aa"
-        tertiary: "#84a59d"
-        highlight: rgba(143, 159, 169, 0.15)
-        textHighlight: "#b3aa0288"
+        light: "#121922"
+        lightgray: "#2A3644"
+        gray: "#97A2AF"
+        darkgray: "#E3DCCD"
+        dark: "#EDE6D8"
+        secondary: "#D9B56A"
+        tertiary: "#F0D49A"
+        highlight: rgba(217, 181, 106, 0.1)
+        textHighlight: "#D9B56A55"
   links:
     markdownLinkResolution: shortest
+  fonts:
+    # Loads Source Sans 3 too: the interface font, and the dark theme's body font.
+    interface: Source Sans 3
   contentIndex:
     enableSiteMap: true
     enableRSS: true
