@@ -101,3 +101,16 @@ test("layer pages step through the sibling layers, the ends lead to the neighbou
   assert.match(page("t/e-2-magyarazat.md"), /Következő fejezet:<\/span> \[\[t\/index/)
   assert.doesNotMatch(page("t/e-2-magyarazat.md"), /Következő réteg/)
 })
+
+test("reading-progress.json: internal variant only, countable pages with topic, title and words", () => {
+  const src = fixture(), out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "internal"])
+  const data = JSON.parse(fs.readFileSync(path.join(out, "reading-progress.json"), "utf8"))
+  assert.equal(data.v, 1)
+  assert.deepEqual(Object.keys(data.pages).sort(), ["t/e", "t/e-1-megnyilatkozas", "t/e-2-magyarazat", "t/e-3-tomor-ontologia"])
+  assert.equal(data.pages["t/e"].t, "t")
+  assert.equal(data.pages["t/e"].n, "Egység")
+  assert.ok(data.pages["t/e"].w > data.pages["t/e-2-magyarazat"].w)
+  execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "public"])
+  assert.ok(!fs.existsSync(path.join(out, "reading-progress.json")))
+})

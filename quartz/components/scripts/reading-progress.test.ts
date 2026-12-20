@@ -1,0 +1,106 @@
+import test, { describe } from "node:test"
+import assert from "node:assert"
+import {
+  DONE_DEPTH,
+  Manifest,
+  PageRecord,
+  Store,
+  minReadMs,
+  newRecord,
+  parseStore,
+  readDepth,
+  resumeTarget,
+  statusOf,
+  summarize,
+} from "./reading-progress-core"
+
+const rec = (o: Partial<PageRecord>): PageRecord => ({ ...newRecord(1000), ...o })
+const manifest: Manifest = {
+  v: 1,
+  pages: {
+    "a/one": { t: "a", n: "One", w: 1000 },
+    "a/two": { t: "a", n: "Two", w: 50 },
+    "b/three": { t: "b", n: "Three", w: 400 },
+  },
+}
+
+describe("statusOf", () => {
+  test("unread without a record or without scrolling", () => {
+    assert.equal(statusOf(undefined, 500), "unread")
+    assert.equal(statusOf(rec({}), 500), "unread")
+  })
+  test("started once anything was scrolled", () => {
+    assert.equal(statusOf(rec({ maxScroll: 10 }), 500), "started")
+  })
+  test("a fast scroll to the bottom does not finish a long page", () => {
+    assert.equal(statusOf(rec({ maxScroll: 100, activeMs: 3000 }), 2000), "started")
+  })
+  test("deep enough and long enough is done", () => {
+    const ms = minReadMs(2000)
+    assert.equal(statusOf(rec({ maxScroll: DONE_DEPTH, activeMs: ms }), 2000), "done")
+    assert.equal(statusOf(rec({ maxScroll: DONE_DEPTH - 1, activeMs: ms }), 2000), "started")
+    assert.equal(statusOf(rec({ maxScroll: DONE_DEPTH, activeMs: ms - 1 }), 2000), "started")
+  })
+  test("marked by hand is done", () => {
+    assert.equal(statusOf(rec({ manual: true }), 2000), "done")
+  })
+})
+
+test("minReadMs: 30% of the reading time at 200 words/min, with a floor", () => {
+  assert.equal(minReadMs(2000), 0.3 * 10 * 60_000)
+  assert.equal(minReadMs(10), 8000)
+})
+
+describe("readDepth", () => {
+  test("share of the body above the viewport's bottom edge", () => {
+    assert.equal(readDepth(500, 100, 900), 50)
+    assert.equal(readDepth(50, 100, 900), 0)
+    assert.equal(readDepth(2000, 100, 900), 100)
+  })
+  test("a body shorter than the viewport counts as seen", () => {
+    assert.equal(readDepth(800, 100, 100), 100)
+  })
+})
+
+test("parseStore keeps good data, clamps bad fields and survives garbage", () => {
+  assert.deepEqual(parseStore(null), { v: 1, pages: {} })
+  assert.deepEqual(parseStore("{nope"), { v: 1, pages: {} })
+  assert.deepEqual(parseStore(JSON.stringify({ v: 2, pages: {} })), { v: 1, pages: {} })
+  const s = parseStore(
+    JSON.stringify({
+      v: 1,
+      last: "a/one",
+      pages: { "a/one": { maxScroll: 250, activeMs: -5, manual: "yes", pos: 3 }, x: 5 },
+    }),
+  )
+  assert.equal(s.last, "a/one")
+  assert.equal(s.pages["a/one"].maxScroll, 100)
+  assert.equal(s.pages["a/one"].activeMs, 0)
+  assert.equal(s.pages["a/one"].manual, false)
+  assert.equal(s.pages["a/one"].pos, 1)
+  assert.equal(s.pages.x, undefined)
+})
+
+test("summarize: book and topic percentages count done pages", () => {
+  const store: Store = {
+    v: 1,
+    pages: { "a/two": rec({ manual: true }), "b/three": rec({ maxScroll: 40 }) },
+  }
+  assert.deepEqual(summarize(store, manifest), { done: 1, total: 3, percent: 33 })
+  assert.deepEqual(summarize(store, manifest, "a"), { done: 1, total: 2, percent: 50 })
+  assert.deepEqual(summarize(store, manifest, "b"), { done: 0, total: 1, percent: 0 })
+  assert.deepEqual(summarize(store, manifest, "zz"), { done: 0, total: 0, percent: 0 })
+})
+
+test("resumeTarget: the last opened unfinished page", () => {
+  const store: Store = {
+    v: 1,
+    pages: {
+      "a/one": rec({ maxScroll: 30, lastOpened: 5 }),
+      "a/two": rec({ manual: true, lastOpened: 9 }),
+      "b/three": rec({ maxScroll: 0, lastOpened: 10 }),
+    },
+  }
+  assert.equal(resumeTarget(store, manifest), "a/one")
+  assert.equal(resumeTarget({ v: 1, pages: {} }, manifest), undefined)
+})

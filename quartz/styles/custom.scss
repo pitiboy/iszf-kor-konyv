@@ -410,3 +410,132 @@ article .topic-units {
     border-left-color: var(--layer-ontology);
   }
 }
+
+// ---------------------------------------------------------------------------------------
+// Reading progress (#40; markup from quartz/components/scripts/reading-progress.inline.ts).
+// Only present where the build wrote reading-progress.json (internal variant).
+// ---------------------------------------------------------------------------------------
+
+// Thin bar at the top of the window while reading: how deep the reader is on this page.
+.rp-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  height: 3px;
+  width: 0;
+  background: var(--secondary);
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: width 0.12s linear;
+  }
+}
+
+// Book percentage under the site title in the sidebar.
+.rp-book {
+  margin: -0.4rem 0 0.8rem;
+  font-size: 0.85rem;
+  color: var(--gray);
+
+  strong {
+    color: var(--secondary);
+  }
+}
+
+// A page's status in the explorer: a check when read, a half ring when started.
+.explorer a[data-rp="done"],
+.explorer a[data-rp="started"] {
+  &::after {
+    margin-left: 0.4em;
+    font-size: 0.85em;
+    color: var(--secondary);
+  }
+}
+.explorer a[data-rp="done"]::after {
+  content: "✓";
+  font-weight: 700;
+}
+.explorer a[data-rp="started"]::after {
+  content: "◐";
+  opacity: 0.8;
+}
+
+.rp-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--lightgray);
+  overflow: hidden;
+
+  .rp-track-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--secondary);
+  }
+}
+
+.rp-topic,
+.rp-home {
+  margin: 1rem 0 1.5rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 10px;
+  font-size: 0.95rem;
+
+  .rp-track {
+    margin-top: 0.5rem;
+  }
+}
+
+.rp-home {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+
+  .rp-home-label {
+    color: var(--gray);
+  }
+}
+
+// "Mark as read" / reset, right above the previous/next buttons.
+.rp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.8rem;
+  margin: 2rem 0 0;
+  font-size: 0.9rem;
+  color: var(--gray);
+
+  .rp-status {
+    margin-right: auto;
+  }
+}
+
+.rp-btn {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--darkgray);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--secondary);
+    color: var(--secondary);
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.rp-btn-quiet {
+  align-self: flex-start;
+  border-color: transparent;
+  color: var(--gray);
+  text-decoration: underline;
+  padding-left: 0;
+}

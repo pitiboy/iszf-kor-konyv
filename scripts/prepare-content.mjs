@@ -9,6 +9,10 @@
 // In both variants the unit page shows its layers one after another on a single
 // page, so the rhythm of the book is preserved. Source files are never modified.
 //
+// Internal variant only: also writes reading-progress.json, the list of countable pages (slug,
+// topic folder, title, word count) that the reading-progress script needs (#40). The public
+// variant gets no such file, which switches the feature off there.
+//
 // Strings in LAYERS[].label, SEE_ALSO, RELABEL and UNITS_HEADING are reader-facing and stay
 // Hungarian.
 import fs from "node:fs"
@@ -209,6 +213,16 @@ for (const rel of files) {
 const notes = new Set(files.filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")))
 const dropped = new Set([...notes].filter((n) => isDropped(n + ".md")))
 
+// Folder indexes, the home page and the sources are not "read" pages.
+const isCountable = (id) => id !== "index" && !id.endsWith("/index") && !id.startsWith("99-forrasok/")
+const wordCount = (md) =>
+  (md
+    .replace(/^---\n[\s\S]*?\n---\n?/, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, "$1")
+    .match(/[\p{L}\p{N}]+/gu) ?? []).length
+const progressPages = {}
+
 fs.rmSync(dest, { recursive: true, force: true })
 let written = 0
 for (const rel of files) {
@@ -284,7 +298,13 @@ for (const rel of files) {
 
   text = stripDroppedLinks(text, dropped)
   text = navCards(relabel(text))
+  if (variant === "internal" && isCountable(id)) {
+    const title = fm.match(/^title:\s*"?(.*?)"?\s*$/m)?.[1] ?? id.split("/").pop()
+    progressPages[id] = { t: id.split("/")[0], n: title, w: wordCount(text) }
+  }
   fs.writeFileSync(to, text)
   written++
 }
+if (variant === "internal")
+  fs.writeFileSync(path.join(dest, "reading-progress.json"), JSON.stringify({ v: 1, pages: progressPages }))
 console.log(`prepare-content: ${variant} variant, ${written} notes, ${dropped.size} dropped -> ${dest}`)

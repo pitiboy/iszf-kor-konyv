@@ -1,0 +1,412 @@
+import {
+  IDLE_MS,
+  Manifest,
+  PageRecord,
+  STORAGE_KEY,
+  Store,
+  formatDuration,
+  newRecord,
+  parseManifest,
+  parseStore,
+  readDepth,
+  resumeTarget,
+  statusOf,
+  summarize,
+} from "./reading-progress-core"
+
+/**
+ * Reading progress (#40): how far the reader has got on each page, kept in this browser's
+ * localStorage only. It runs only where the build wrote reading-progress.json (internal
+ * variant); elsewhere the file is missing and nothing happens.
+ *
+ * Reader-facing strings are Hungarian on purpose (they are part of the site's text).
+ */
+
+const RESUME_KEY = "iszf-reading-resume"
+const TICK_MS = 1000
+const SAVE_EVERY_TICKS = 5
+
+let manifestPromise: Promise<Manifest | null> | undefined
+let generation = 0
+
+/** Relative URL prefix to the site root from the current page, e.g. "../" for "a/b". */
+const rootUrl = (slug: string) =>
+  new URL("../".repeat(Math.max(slug.split("/").length - 1, 0)) || "./", location.href)
+
+function loadManifest(root: URL): Promise<Manifest | null> {
+  manifestPromise ??= fetch(new URL("reading-progress.json", root))
+    .then((r) => (r.ok ? r.json() : null))
+    .then(parseManifest)
+    .catch(() => null)
+  return manifestPromise
+}
+
+function readStore(): Store {
+  try {
+    return parseStore(localStorage.getItem(STORAGE_KEY))
+  } catch {
+    return parseStore(null)
+  }
+}
+
+function writeStore(store: Store) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+  } catch {
+    // storage full or blocked: the page still works, progress is just not kept
+  }
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag)
+  if (className) e.className = className
+  if (text !== undefined) e.textContent = text
+  return e
+}
+
+function track(percent: number): HTMLElement {
+  const outer = el("div", "rp-track")
+  outer.setAttribute("role", "progressbar")
+  outer.setAttribute("aria-valuemin", "0")
+  outer.setAttribute("aria-valuemax", "100")
+  outer.setAttribute("aria-valuenow", String(percent))
+  const fill = el("div", "rp-track-fill")
+  fill.style.width = `${percent}%`
+  outer.append(fill)
+  return outer
+}
+
+async function init() {
+  const mine = ++generation
+  const slug = document.body.dataset.slug
+  if (!slug) return
+  const root = rootUrl(slug)
+  const manifest = await loadManifest(root)
+  if (!manifest || mine !== generation) return
+  document.documentElement.dataset.readingProgress = "on"
+
+  const cleanups: Array<() => void> = []
+  window.addCleanup(() => {
+    cleanups.forEach((fn) => fn())
+    generation++
+  })
+
+  let store = readStore()
+  const info = manifest.pages[slug]
+  const words = info?.w ?? 0
+  const article = document.querySelector<HTMLElement>("article")
+  const now = Date.now()
+
+  // ---- the current page's record -------------------------------------------------------
+  let rec: PageRecord | undefined
+  if (info) {
+    rec = store.pages[slug] ?? newRecord(now)
+    rec.lastOpened = now
+    rec.updatedAt = now
+    store.pages[slug] = rec
+    store.last = slug
+    writeStore(store)
+  }
+  let dirty = false
+  const save = () => {
+    if (!dirty) return
+    dirty = false
+    // another tab may have written meanwhile: take the other pages from storage
+    const fresh = readStore()
+    if (rec) fresh.pages[slug] = rec
+    fresh.last = store.last
+    store = fresh
+    writeStore(store)
+  }
+
+  // ---- UI pieces that depend on the current state --------------------------------------
+  const bar = el("div", "rp-bar")
+  bar.id = "rp-bar"
+  const book = el("div", "rp-book")
+  book.id = "rp-book"
+  const controls = el("div", "rp-controls")
+  const status = el("span", "rp-status")
+  const markBtn = el("button", "rp-btn", "Olvasottnak jelölöm")
+  const resetBtn = el("button", "rp-btn", "Visszaállítom ezt az oldalt")
+  for (const b of [markBtn, resetBtn]) b.type = "button"
+  controls.append(status, markBtn, resetBtn)
+  let topicBox: HTMLElement | undefined
+  let homeBox: HTMLElement | undefined
+
+  document.getElementById("rp-bar")?.remove()
+  document.getElementById("rp-book")?.remove()
+  if (info) document.body.append(bar)
+  const pageTitle = document.querySelector(".page-title")
+  pageTitle?.insertAdjacentElement("afterend", book)
+  cleanups.push(() => {
+    bar.remove()
+    book.remove()
+    controls.remove()
+    topicBox?.remove()
+    homeBox?.remove()
+  })
+
+  if (info && article) {
+    const nav = article.querySelector("nav.page-nav")
+    if (nav) nav.insertAdjacentElement("beforebegin", controls)
+    else article.append(controls)
+  }
+
+  const topicFolder = /^([^/]+)\/index$/.exec(slug)?.[1]
+  if (topicFolder && article && Object.values(manifest.pages).some((p) => p.t === topicFolder)) {
+    topicBox = el("div", "rp-topic")
+    const anchor = article.querySelector(".topic-units") ?? article.querySelector("h1")?.nextSibling
+    if (anchor) anchor.parentNode?.insertBefore(topicBox, anchor)
+    else article.prepend(topicBox)
+  }
+  if (slug === "index" && article) {
+    homeBox = el("div", "rp-home")
+    const h1 = article.querySelector("h1")
+    if (h1) h1.insertAdjacentElement("afterend", homeBox)
+    else article.prepend(homeBox)
+  }
+
+  // ---- slug of a link in the explorer --------------------------------------------------
+  const basePath = root.pathname
+  const slugOfHref = (href: string | null): string | undefined => {
+    if (!href) return undefined
+    const path = decodeURIComponent(new URL(href, location.href).pathname)
+    if (!path.startsWith(basePath)) return undefined
+    return path
+      .slice(basePath.length)
+      .replace(/\.html$/, "")
+      .replace(/\/$/, "")
+  }
+
+  function renderExplorer() {
+    for (const a of document.querySelectorAll<HTMLAnchorElement>(".explorer a[href]")) {
+      const s = slugOfHref(a.getAttribute("href"))
+      const page = s !== undefined ? manifest!.pages[s] : undefined
+      if (!page) {
+        delete a.dataset.rp
+        continue
+      }
+      a.dataset.rp = statusOf(store.pages[s!], page.w)
+    }
+  }
+
+  let depth = rec?.maxScroll ?? 0
+  function render() {
+    const book$ = summarize(store, manifest!)
+    book.replaceChildren(
+      el("span", "rp-book-label", "A könyvből elolvastad: "),
+      el("strong", undefined, `${book$.percent}%`),
+    )
+    book.title = `${book$.done} / ${book$.total} oldal kész`
+
+    if (info && rec) {
+      const st = statusOf(rec, words)
+      bar.style.width = `${depth}%`
+      bar.dataset.status = st
+      const label = { unread: "Nem olvastad", started: "Elkezdted", done: "Elolvastad" }[st]
+      status.textContent = `${label} · ${rec.maxScroll}% · ${formatDuration(rec.activeMs)}`
+      markBtn.hidden = st === "done"
+      resetBtn.hidden = st === "unread" && !rec.manual
+    }
+
+    if (topicBox && topicFolder) {
+      const t = summarize(store, manifest!, topicFolder)
+      topicBox.replaceChildren(
+        el(
+          "span",
+          "rp-topic-label",
+          `Haladásod ebben a témában: ${t.percent}% (${t.done} / ${t.total} oldal)`,
+        ),
+        track(t.percent),
+      )
+    }
+
+    if (homeBox) {
+      homeBox.replaceChildren()
+      const target = resumeTarget(store, manifest!)
+      if (target) {
+        const page = manifest!.pages[target]
+        const pct = store.pages[target].maxScroll
+        const link = el("a", "internal rp-resume-link", page.n)
+        link.href = new URL(target, root).pathname
+        link.addEventListener("click", () => sessionStorage.setItem(RESUME_KEY, target))
+        const line = el("div", "rp-home-resume")
+        line.append(el("span", "rp-home-label", "Folytasd, ahol abbahagytad: "), link, ` (${pct}%)`)
+        homeBox.append(line)
+      } else {
+        homeBox.append(el("div", "rp-home-label", "Még nem kezdted el a könyvet."))
+      }
+      const total = summarize(store, manifest!)
+      const row = el("div", "rp-home-row")
+      row.append(
+        el(
+          "span",
+          undefined,
+          `A könyvből elolvastad: ${total.percent}% (${total.done} / ${total.total} oldal)`,
+        ),
+        track(total.percent),
+      )
+      const clear = el("button", "rp-btn rp-btn-quiet", "Minden haladás törlése")
+      clear.type = "button"
+      clear.addEventListener("click", () => {
+        if (!confirm("Biztosan törlöd az összes olvasási haladást ebben a böngészőben?")) return
+        store = parseStore(null)
+        rec = undefined
+        writeStore(store)
+        location.reload()
+      })
+      homeBox.append(row, clear)
+    }
+    renderExplorer()
+  }
+
+  // ---- measuring -----------------------------------------------------------------------
+  function measure(): number {
+    if (!article) return 0
+    const a = article.getBoundingClientRect()
+    const nav = article.querySelector("nav.page-nav")
+    const end = nav ? nav.getBoundingClientRect().top : a.bottom
+    return readDepth(window.innerHeight, a.top, end)
+  }
+
+  function update() {
+    if (!info || !rec) return
+    depth = measure()
+    if (depth > rec.maxScroll) {
+      const before = statusOf(rec, words)
+      rec.maxScroll = depth
+      rec.updatedAt = Date.now()
+      dirty = true
+      if (statusOf(rec, words) !== before) save()
+    }
+    const doc = document.documentElement
+    rec.pos = doc.scrollHeight ? Math.round((window.scrollY / doc.scrollHeight) * 1e4) / 1e4 : 0
+    render()
+  }
+
+  if (info && rec) {
+    let lastActive = Date.now()
+    let frame = 0
+    const touch = () => {
+      lastActive = Date.now()
+    }
+    const onScroll = () => {
+      touch()
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        update()
+      })
+    }
+    const events: Array<[string, EventListener]> = [
+      ["scroll", onScroll],
+      ["resize", onScroll],
+      ["keydown", touch],
+      ["pointermove", touch],
+      ["touchstart", touch],
+      ["wheel", touch],
+      ["click", touch],
+    ]
+    for (const [name, fn] of events) window.addEventListener(name, fn, { passive: true })
+
+    let ticks = 0
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible" || Date.now() - lastActive > IDLE_MS || !rec)
+        return
+      const before = statusOf(rec, words)
+      rec.activeMs += TICK_MS
+      rec.updatedAt = Date.now()
+      dirty = true
+      if (statusOf(rec, words) !== before || ++ticks % SAVE_EVERY_TICKS === 0) save()
+      render()
+    }, TICK_MS)
+
+    const flush = () => {
+      if (rec && document.visibilityState === "hidden") {
+        update()
+        save()
+      }
+    }
+    const onHide = () => {
+      update()
+      save()
+    }
+    document.addEventListener("visibilitychange", flush)
+    window.addEventListener("pagehide", onHide)
+    cleanups.push(() => {
+      for (const [name, fn] of events) window.removeEventListener(name, fn)
+      clearInterval(timer)
+      cancelAnimationFrame(frame)
+      document.removeEventListener("visibilitychange", flush)
+      window.removeEventListener("pagehide", onHide)
+      update()
+      dirty = true
+      save()
+    })
+
+    markBtn.addEventListener("click", () => {
+      if (!rec) return
+      rec.manual = true
+      rec.updatedAt = Date.now()
+      dirty = true
+      save()
+      render()
+    })
+    resetBtn.addEventListener("click", () => {
+      rec = newRecord(Date.now())
+      store.pages[slug] = rec
+      depth = 0
+      dirty = true
+      save()
+      update()
+    })
+  }
+
+  // other tabs: refresh the numbers
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY) return
+    store = readStore()
+    if (info) rec = store.pages[slug] ?? rec
+    render()
+  }
+  window.addEventListener("storage", onStorage)
+  cleanups.push(() => window.removeEventListener("storage", onStorage))
+
+  // the explorer fills in and re-renders on its own: keep its marks current
+  const explorer = document.querySelector(".explorer")
+  if (explorer) {
+    let pending = 0
+    const observer = new MutationObserver(() => {
+      if (pending) return
+      pending = requestAnimationFrame(() => {
+        pending = 0
+        renderExplorer()
+      })
+    })
+    observer.observe(explorer, { childList: true, subtree: true })
+    cleanups.push(() => observer.disconnect())
+  }
+
+  const resumePos = rec?.pos ?? 0
+  update()
+  if (!info) render()
+
+  // "Folytasd": jump back to where the reader left the page
+  if (info && rec && sessionStorage.getItem(RESUME_KEY) === slug) {
+    sessionStorage.removeItem(RESUME_KEY)
+    const pos = resumePos
+    if (pos > 0) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: pos * document.documentElement.scrollHeight })
+        }),
+      )
+    }
+  }
+}
+
+document.addEventListener("nav", init)
