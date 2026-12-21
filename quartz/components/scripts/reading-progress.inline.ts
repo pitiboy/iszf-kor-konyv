@@ -4,7 +4,9 @@ import {
   PageRecord,
   STORAGE_KEY,
   Store,
+  acceptAloud,
   formatDuration,
+  readProgress,
   newRecord,
   parseManifest,
   parseStore,
@@ -25,6 +27,8 @@ import {
 const RESUME_KEY = "iszf-reading-resume"
 const TICK_MS = 1000
 const SAVE_EVERY_TICKS = 5
+/** Scroll quiet for this long after a page is shown: its positions are the reader's own. */
+const SETTLE_MS = 250
 
 let manifestPromise: Promise<Manifest | null> | undefined
 let generation = 0
@@ -80,9 +84,11 @@ function track(percent: number): HTMLElement {
   return outer
 }
 
-async function init() {
+async function init(ev?: CustomEventMap["nav"]) {
   const mine = ++generation
-  const slug = document.body.dataset.slug
+  // Same source as the read-aloud player (nav detail.url == body[data-slug]), so the slug its
+  // events carry always compares equal to ours.
+  const slug = ev?.detail?.url || document.body.dataset.slug
   if (!slug) return
   const root = rootUrl(slug)
   const manifest = await loadManifest(root)
@@ -128,12 +134,18 @@ async function init() {
   bar.id = "rp-bar"
   const book = el("div", "rp-book")
   book.id = "rp-book"
-  const controls = el("div", "rp-controls")
-  const status = el("span", "rp-status")
-  const markBtn = el("button", "rp-btn", "Olvasottnak jelölöm")
-  const resetBtn = el("button", "rp-btn", "Visszaállítom ezt az oldalt")
-  for (const b of [markBtn, resetBtn]) b.type = "button"
-  controls.append(status, markBtn, resetBtn)
+  // The page's status and buttons, twice: under the title, so they can be seen without scrolling
+  // (reaching the end of the text is itself what makes a page 100%), and at the end of the text.
+  const makeControls = (where: "top" | "bottom") => {
+    const box = el("div", `rp-controls rp-controls-${where}`)
+    const status = el("span", "rp-status")
+    const mark = el("button", "rp-btn", "Olvasottnak jelölöm")
+    const reset = el("button", "rp-btn", "Visszaállítom ezt az oldalt")
+    mark.type = reset.type = "button"
+    box.append(status, mark, reset)
+    return { box, status, mark, reset }
+  }
+  const panels = [makeControls("top"), makeControls("bottom")]
   let topicBox: HTMLElement | undefined
   let homeBox: HTMLElement | undefined
 
@@ -145,15 +157,20 @@ async function init() {
   cleanups.push(() => {
     bar.remove()
     book.remove()
-    controls.remove()
+    for (const panel of panels) panel.box.remove()
     topicBox?.remove()
     homeBox?.remove()
   })
 
   if (info && article) {
+    const h1 = article.querySelector("h1")
+    const heading = h1?.closest(".el-h1") ?? h1
+    const [top, bottom] = panels
+    if (heading) heading.insertAdjacentElement("afterend", top.box)
+    else article.prepend(top.box)
     const nav = article.querySelector("nav.page-nav")
-    if (nav) nav.insertAdjacentElement("beforebegin", controls)
-    else article.append(controls)
+    if (nav) nav.insertAdjacentElement("beforebegin", bottom.box)
+    else article.append(bottom.box)
   }
 
   const topicFolder = /^([^/]+)\/index$/.exec(slug)?.[1]
@@ -211,7 +228,10 @@ async function init() {
     }
   }
 
+  /** Where the reader is now (percent of the text on screen): the top bar. */
   let depth = rec?.maxScroll ?? 0
+  /** The deepest point that has been on screen this visit; counts as read as time allows. */
+  let visible = 0
   function render() {
     const book$ = summarize(store, manifest!)
     book.replaceChildren(
@@ -225,9 +245,11 @@ async function init() {
       bar.style.width = `${depth}%`
       bar.dataset.status = st
       const label = { unread: "Nem olvastad", started: "Elkezdted", done: "Elolvastad" }[st]
-      status.textContent = `${label} · ${rec.maxScroll}% · ${formatDuration(rec.activeMs)}`
-      markBtn.hidden = st === "done"
-      resetBtn.hidden = st === "unread" && !rec.manual
+      for (const panel of panels) {
+        panel.status.textContent = `${label} · ${rec.maxScroll}% · ${formatDuration(rec.activeMs)}`
+        panel.mark.hidden = st === "done"
+        panel.reset.hidden = st === "unread" && !rec.manual
+      }
     }
 
     if (topicBox && topicFolder) {
@@ -290,16 +312,42 @@ async function init() {
     return readDepth(window.innerHeight, a.top, end)
   }
 
+  // After an SPA nav, Quartz scrolls the new page to the top, smoothly (html has
+  // scroll-behavior: smooth), starting from where the reader was on the page they left. Until
+  // that scroll stops, the positions belong to the old page, and measuring them marked every
+  // page 100% at once. So depth is measured only once scrolling has been quiet for SETTLE_MS.
+  let settled = false
+  let settleTimer = 0
+  const settleSoon = () => {
+    clearTimeout(settleTimer)
+    settleTimer = window.setTimeout(() => {
+      settled = true
+      update()
+    }, SETTLE_MS)
+  }
+  cleanups.push(() => clearTimeout(settleTimer))
+
+  // The page's depth follows what has been on screen, at reading pace (readProgress).
+  function grow() {
+    if (!rec) return
+    const next = readProgress(rec.maxScroll, visible, rec.activeMs, words)
+    if (next <= rec.maxScroll) return
+    const before = statusOf(rec, words)
+    rec.maxScroll = next
+    rec.updatedAt = Date.now()
+    dirty = true
+    if (statusOf(rec, words) !== before) save()
+  }
+
   function update() {
     if (!info || !rec) return
-    depth = measure()
-    if (depth > rec.maxScroll) {
-      const before = statusOf(rec, words)
-      rec.maxScroll = depth
-      rec.updatedAt = Date.now()
-      dirty = true
-      if (statusOf(rec, words) !== before) save()
+    if (!settled) {
+      render()
+      return
     }
+    depth = measure()
+    visible = Math.max(visible, depth)
+    grow()
     const doc = document.documentElement
     rec.pos = doc.scrollHeight ? Math.round((window.scrollY / doc.scrollHeight) * 1e4) / 1e4 : 0
     render()
@@ -313,6 +361,7 @@ async function init() {
     }
     const onScroll = () => {
       touch()
+      if (!settled) return settleSoon()
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -330,6 +379,21 @@ async function init() {
     ]
     for (const [name, fn] of events) window.addEventListener(name, fn, { passive: true })
 
+    // Read-aloud keeps the reader "active" while speaking (no scroll needed).
+    const onReaderActive = () => touch()
+    // The player's sentence cursor for this page; events naming another page are dropped.
+    const onReadAloud = (e: Event) => {
+      if (!rec) return
+      const next = acceptAloud((e as CustomEvent).detail, slug)
+      if (next === undefined || next === rec.aloud) return
+      rec.aloud = next
+      rec.updatedAt = Date.now()
+      dirty = true
+      save()
+    }
+    window.addEventListener("iszf:reader-active", onReaderActive)
+    window.addEventListener("iszf:read-aloud", onReadAloud)
+
     let ticks = 0
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible" || Date.now() - lastActive > IDLE_MS || !rec)
@@ -338,6 +402,8 @@ async function init() {
       rec.activeMs += TICK_MS
       rec.updatedAt = Date.now()
       dirty = true
+      // more time spent: more of what is already on screen counts as read
+      if (settled) grow()
       if (statusOf(rec, words) !== before || ++ticks % SAVE_EVERY_TICKS === 0) save()
       render()
     }, TICK_MS)
@@ -356,6 +422,8 @@ async function init() {
     window.addEventListener("pagehide", onHide)
     cleanups.push(() => {
       for (const [name, fn] of events) window.removeEventListener(name, fn)
+      window.removeEventListener("iszf:reader-active", onReaderActive)
+      window.removeEventListener("iszf:read-aloud", onReadAloud)
       clearInterval(timer)
       cancelAnimationFrame(frame)
       document.removeEventListener("visibilitychange", flush)
@@ -365,22 +433,34 @@ async function init() {
       save()
     })
 
-    markBtn.addEventListener("click", () => {
+    const markRead = () => {
       if (!rec) return
       rec.manual = true
       rec.updatedAt = Date.now()
       dirty = true
       save()
       render()
-    })
-    resetBtn.addEventListener("click", () => {
+    }
+    const resetPage = () => {
       rec = newRecord(Date.now())
       store.pages[slug] = rec
       depth = 0
+      visible = 0
       dirty = true
       save()
-      update()
-    })
+      // Pressed at the end of the text, where depth is 100%, measuring there would undo the reset
+      // at once. Start the page over: back to the top, and measure once that settles.
+      settled = false
+      window.scrollTo({ top: 0 })
+      settleSoon()
+      render()
+      // the read-aloud player starts over at sentence 1 too
+      window.dispatchEvent(new CustomEvent("iszf:reading-progress-reset", { detail: { slug } }))
+    }
+    for (const panel of panels) {
+      panel.mark.addEventListener("click", markRead)
+      panel.reset.addEventListener("click", resetPage)
+    }
   }
 
   // other tabs: refresh the numbers
@@ -409,6 +489,7 @@ async function init() {
   }
 
   const resumePos = rec?.pos ?? 0
+  settleSoon()
   update()
   if (!info) render()
 
