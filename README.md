@@ -56,6 +56,10 @@ The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, be
 
 Without the secrets the build still runs and the deploy is skipped; the site is then downloadable as a workflow artifact.
 
+### Preview deploy
+
+*Actions → Preview deploy → Run workflow* builds any code ref and any content ref (branch, tag or full SHA) for one variant and deploys it as a Cloudflare Pages **preview**, never to production. The URL (`https://preview-<name>.<project>.pages.dev`) is in the run summary. Internal previews stay behind Cloudflare Access through the `*.iszf-kor-konyv-belso.pages.dev` hostname.
+
 ## Tasks
 
 Tracked on the [project board](https://github.com/users/pitiboy/projects/5) and in the issues' milestones.
