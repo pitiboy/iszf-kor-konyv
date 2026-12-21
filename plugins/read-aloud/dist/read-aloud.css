@@ -122,3 +122,71 @@ body:has(.read-aloud:not([hidden])) .page {
   background-color: var(--textHighlight);
   color: inherit;
 }
+.read-aloud .ra-help {
+  font-size: 0.85rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--lightgray);
+  opacity: 0.8;
+}
+/* keyboard shortcuts dialog ("?") */
+.read-aloud dialog.ra-keys {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  padding: 1.25rem 1.5rem 1rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 0.8rem;
+  background: var(--light);
+  color: var(--darkgray);
+  font-family: var(--bodyFont);
+  font-size: 0.95rem;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+:root[saved-theme="dark"] .read-aloud dialog.ra-keys {
+  background: #18222e;
+}
+.read-aloud dialog.ra-keys::backdrop {
+  background: rgba(10, 16, 24, 0.55);
+}
+.read-aloud dialog.ra-keys h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  color: var(--dark);
+}
+.read-aloud dialog.ra-keys table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.read-aloud dialog.ra-keys td {
+  padding: 0.4rem 0.25rem;
+  border-top: 1px solid var(--lightgray);
+}
+.read-aloud dialog.ra-keys td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.read-aloud dialog.ra-keys kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--lightgray);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  font-family: var(--codeFont);
+  font-size: 0.85em;
+  text-align: center;
+  color: var(--dark);
+}
+.read-aloud dialog.ra-keys form {
+  margin: 0.9rem 0 0;
+  text-align: right;
+}
+.read-aloud .ra-keys-close {
+  font: inherit;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--darkgray);
+  cursor: pointer;
+}

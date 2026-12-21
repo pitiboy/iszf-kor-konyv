@@ -48,6 +48,8 @@ On the internal variant it works together with reading progress through window e
 
 Where play starts: every page visit, SPA navigation included, starts at sentence 1, unless *this* page has a stored cursor; then it continues after it ("Felolvasás folytatása"). A page listened to the end, or marked read by hand, starts over. Scroll depth never picks the sentence. The cursor is read once per visit, on the first play; pause/play after that stays on the same sentence (pause cancels the speech and keeps the index). "Visszaállítom ezt az oldalt" scrolls the page back to the top and puts the player back to sentence 1 (if it is playing, it reads on from there). The behaviour is tested in `scripts/read-aloud.test.mjs` by running the player in a fake browser.
 
+Keyboard shortcuts (the player's "?" button or the `?` key lists them): `p` play/pause, `←`/`→` previous/next sentence, `r` repeat, `0` the start of the text, `1`–`9` 10–90% of the text, `<`/`>` slower/faster. They are ignored with Ctrl/Cmd/Alt (browser zoom and tab switching keep working) and while typing.
+
 It is a local Quartz plugin in `plugins/read-aloud` (plain JS, no build step): `dist/index.js` is the component, `dist/read-aloud.client.js` the browser part, `dist/read-aloud.css` the styles. The voice depends on the reader's device: Edge's "Natural" voices (Noémi, Tamás) and Apple's Hungarian voices sound best; the player prefers a natural voice when there is one.
 
 Preview: `npm run dev`, then open a unit's page.

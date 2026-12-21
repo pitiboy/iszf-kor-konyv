@@ -24,7 +24,7 @@ test("read-aloud browser script is valid JavaScript", () => {
 
 test("read-aloud labels are Hungarian", () => {
   const src = fs.readFileSync(new URL("../plugins/read-aloud/dist/index.js", import.meta.url), "utf8")
-  for (const label of ["Felolvasás indítása", "Előző mondat", "Mondat ismétlése", "Következő mondat", "Tempó"]) {
+  for (const label of ["Felolvasás indítása", "Előző mondat", "Mondat ismétlése", "Következő mondat", "Tempó", "Billentyűparancsok", "Lejátszás / szünet"]) {
     assert.ok(src.includes(label), label)
   }
 })
@@ -96,7 +96,16 @@ function browser() {
   const ui = {
     toggle: fakeElement({ textContent: "", title: "" }),
     status: fakeElement({ textContent: "" }),
-    rate: fakeElement({ value: "1" }),
+    rate: fakeElement({ value: "1", options: ["0.8", "0.9", "1", "1.1", "1.25"].map((value) => ({ value })) }),
+    keys: fakeElement({
+      open: false,
+      showModal() {
+        this.open = true
+      },
+      close() {
+        this.open = false
+      },
+    }),
     voice: fakeElement({ value: "", replaceChildren() {} }),
     voiceBox: fakeElement(),
   }
@@ -108,6 +117,7 @@ function browser() {
         '[data-setting="rate"]': ui.rate,
         '[data-setting="voice"]': ui.voice,
         ".ra-voice": ui.voiceBox,
+        ".ra-keys": ui.keys,
       })[sel] ?? null,
   })
   let article = null
@@ -187,6 +197,20 @@ function browser() {
       Object.defineProperty(ev, "target", { value: { closest: () => ({ dataset: { action } }) } })
       root.dispatchEvent(ev)
     },
+    /** A key press on the page; returns whether the player took it (preventDefault). */
+    key(key, { ctrl = false, meta = false, alt = false, target = null } = {}) {
+      const ev = new Event("keydown", { cancelable: true })
+      Object.defineProperties(ev, {
+        key: { value: key },
+        ctrlKey: { value: ctrl },
+        metaKey: { value: meta },
+        altKey: { value: alt },
+        target: { value: target },
+      })
+      document.dispatchEvent(ev)
+      return ev.defaultPrevented
+    },
+    rate: () => localStorage.getItem("read-aloud-rate"),
     /** The engine finishes the current sentence (onend). */
     finish() {
       const u = synth.current
@@ -382,4 +406,83 @@ test("the first play reads this page's cursor fresh (it may have changed since t
   b.setStore({ "a/one": { aloud: 3 } }) // e.g. listened on in another tab
   b.press("toggle")
   assert.equal(b.playingText(), "a/one mondat 5.")
+})
+
+// ---- keyboard shortcuts --------------------------------------------------------------------
+
+test("keys: p plays and pauses, arrows move a sentence, r repeats", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  assert.equal(b.key("p"), true)
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  assert.equal(b.key("ArrowRight"), true)
+  assert.equal(b.playingText(), "a/one mondat 2.")
+  b.key("ArrowRight")
+  b.key("ArrowLeft")
+  assert.equal(b.playingText(), "a/one mondat 2.")
+  b.key("r")
+  assert.equal(b.playingText(), "a/one mondat 2.")
+  b.key("p") // pause
+  assert.equal(b.synth.current, null)
+  b.key("p") // play: same sentence
+  assert.equal(b.playingText(), "a/one mondat 2.")
+})
+
+test("keys: 0 goes to the start, 1-9 to 10-90% of the text, keeping play or pause", () => {
+  const b = browser()
+  b.nav("a/one", 20)
+  b.key("7") // paused: only moves
+  assert.equal(b.synth.current, null)
+  assert.equal(b.at(), 15)
+  b.key("p")
+  assert.equal(b.playingText(), "a/one mondat 15.")
+  b.key("1") // playing: reads on from there
+  assert.equal(b.playingText(), "a/one mondat 3.")
+  b.key("0")
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  b.key("9")
+  assert.equal(b.playingText(), "a/one mondat 19.")
+})
+
+test("keys: < and > step the speed through the menu's values", () => {
+  const b = browser()
+  b.nav("a/one", 5)
+  b.key(">")
+  assert.equal(b.rate(), "1.1")
+  b.key(">")
+  b.key(">") // already the fastest
+  assert.equal(b.rate(), "1.25")
+  b.key("<")
+  b.key("<")
+  b.key("<")
+  assert.equal(b.rate(), "0.9")
+})
+
+test("keys: ? opens the shortcuts dialog; while it is open other keys do nothing", () => {
+  const b = browser()
+  b.nav("a/one", 5)
+  assert.equal(b.key("?"), true)
+  assert.equal(b.ui.keys.open, true)
+  b.key("p")
+  assert.equal(b.synth.current, null)
+  b.ui.keys.close() // Esc: the browser closes a modal dialog itself
+  b.key("p")
+  assert.equal(b.playingText(), "a/one mondat 1.")
+})
+
+test("keys: not taken with Ctrl/Cmd/Alt, while typing, or after another page", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  assert.equal(b.key("0", { meta: true }), false, "Cmd+0 stays the browser's zoom reset")
+  assert.equal(b.key("1", { ctrl: true }), false)
+  assert.equal(b.key("p", { alt: true }), false)
+  const input = { closest: (sel) => (sel.includes("input") ? input : null) }
+  assert.equal(b.key("p", { target: input }), false, "typing in the search box")
+  assert.equal(b.key("x"), false, "other keys are left alone")
+  assert.equal(b.synth.current, null)
+  // after an SPA nav the old page's handler is gone: one press, one action
+  b.nav("b/two", 10)
+  b.key("p")
+  b.key("ArrowRight")
+  assert.equal(b.playingText(), "b/two mondat 2.")
 })

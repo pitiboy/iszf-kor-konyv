@@ -305,9 +305,12 @@
     setUI(root)
     reserveSpace(root)
 
-    const onClick = (e) => {
-      const action = e.target.closest("[data-action]")?.dataset.action
-      if (!action) return
+    const helpDialog = root.querySelector(".ra-keys")
+    const act = (action) => {
+      if (action === "help") {
+        if (helpDialog && !helpDialog.open) helpDialog.showModal?.()
+        return
+      }
       if (action === "toggle") {
         if (playing) pausePlayback(root)
         else resumeOrStart(root)
@@ -320,6 +323,51 @@
       playing = true
       startActivityPulse()
       speak(root)
+    }
+    const onClick = (e) => {
+      const action = e.target.closest("[data-action]")?.dataset.action
+      if (action) act(action)
+    }
+    // Jump to a share of the text (0: the start, 0.7: 70%), keeping play or pause.
+    const seek = (share) => {
+      index = Math.min(sentences.length - 1, Math.floor(sentences.length * share))
+      startedThisVisit = true
+      if (playing) return speak(root)
+      mark()
+      scrollIntoViewIfNeeded()
+      setUI(root)
+    }
+    const stepRate = (dir) => {
+      const values = [...rateSelect.options].map((o) => Number(o.value))
+      const at = values.findIndex((v) => v >= rate)
+      const next = values[Math.max(0, Math.min(values.length - 1, (at < 0 ? values.length - 1 : at) + dir))]
+      if (next === undefined || next === rate) return
+      rate = next
+      rateSelect.value = String(rate)
+      localStorage.setItem("read-aloud-rate", String(rate))
+      if (playing) speak(root)
+    }
+    // Keyboard shortcuts (listed in the "?" dialog). Never with Ctrl/Cmd/Alt (browser zoom, tab
+    // switching), never while typing, and only keys nobody else has handled.
+    const onKey = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || root.hidden) return
+      const t = e.target
+      if (t?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return
+      if (helpDialog?.open) return // the dialog closes itself on Esc
+      const key = e.key
+      if (key === "p" || key === "P") act("toggle")
+      else if (key === "ArrowLeft") act("prev")
+      else if (key === "ArrowRight") act("next")
+      else if (key === "r" || key === "R") act("repeat")
+      else if (/^[0-9]$/.test(key)) seek(Number(key) / 10)
+      else if (key === "<") stepRate(-1)
+      else if (key === ">") stepRate(1)
+      else if (key === "?") act("help")
+      else return
+      e.preventDefault()
+    }
+    const onHelpClick = (e) => {
+      if (e.target === helpDialog) helpDialog.close() // a click on the backdrop
     }
     const onChange = (e) => {
       const setting = e.target.dataset.setting
@@ -371,8 +419,11 @@
     synth.addEventListener?.("voiceschanged", onVoices, opts)
     window.addEventListener("resize", onResize, opts)
     window.addEventListener("iszf:reading-progress-reset", onProgressReset, opts)
+    document.addEventListener("keydown", onKey, opts)
+    helpDialog?.addEventListener("click", onHelpClick, opts)
     window.addCleanup?.(() => {
       setupAbort?.abort()
+      if (helpDialog?.open) helpDialog.close()
       stopActivityPulse()
       reserveSpace(null)
       stopSpeech()

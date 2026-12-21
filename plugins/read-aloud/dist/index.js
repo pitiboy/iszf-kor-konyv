@@ -10,6 +10,36 @@ const css = read("./read-aloud.css")
 const button = (action, label, icon) =>
   h("button", { type: "button", class: `ra-btn ra-${action}`, "data-action": action, "aria-label": label, title: label }, icon)
 
+// Keyboard shortcuts, shown by "?" (read-aloud.client.js handles the keys).
+const SHORTCUTS = [
+  [["p"], "Lejátszás / szünet"],
+  [["←"], "Előző mondat"],
+  [["→"], "Következő mondat"],
+  [["r"], "Mondat ismétlése"],
+  [["0"], "Ugrás a szöveg elejére"],
+  [["1", "9"], "Ugrás a szöveg 10–90%-ára (pl. a 7 a 70%-ára)"],
+  [["<"], "Lassabb tempó"],
+  [[">"], "Gyorsabb tempó"],
+  [["?"], "Billentyűparancsok"],
+  [["Esc"], "Ablak bezárása"],
+]
+
+const keys = (list) =>
+  list.length === 2 ? [h("kbd", null, list[0]), " – ", h("kbd", null, list[1])] : h("kbd", null, list[0])
+
+const help = () =>
+  h(
+    "dialog",
+    { class: "ra-keys", "aria-labelledby": "ra-keys-title" },
+    h("h2", { id: "ra-keys-title" }, "Billentyűparancsok – felolvasás"),
+    h(
+      "table",
+      null,
+      h("tbody", null, ...SHORTCUTS.map(([k, label]) => h("tr", null, h("td", null, label), h("td", null, keys(k))))),
+    ),
+    h("form", { method: "dialog" }, h("button", { type: "submit", class: "ra-keys-close" }, "Bezárás")),
+  )
+
 const ReadAloud = ({ displayClass }) =>
   h(
     "div",
@@ -30,6 +60,8 @@ const ReadAloud = ({ displayClass }) =>
     ),
     h("label", { class: "ra-voice" }, h("span", { class: "ra-sr" }, "Hang"), h("select", { "data-setting": "voice", "aria-label": "Hang" })),
     h("span", { class: "ra-status", "aria-live": "polite" }),
+    button("help", "Billentyűparancsok (?)", "?"),
+    help(),
   )
 
 ReadAloud.afterDOMLoaded = script
