@@ -9,6 +9,7 @@ import {
   newRecord,
   parseStore,
   readDepth,
+  acceptAloud,
   resumeTarget,
   statusOf,
   summarize,
@@ -70,7 +71,11 @@ test("parseStore keeps good data, clamps bad fields and survives garbage", () =>
     JSON.stringify({
       v: 1,
       last: "a/one",
-      pages: { "a/one": { maxScroll: 250, activeMs: -5, manual: "yes", pos: 3 }, x: 5 },
+      pages: {
+        "a/one": { maxScroll: 250, activeMs: -5, manual: "yes", pos: 3, aloud: 4.7 },
+        "a/two": { maxScroll: 10, aloud: "nope" },
+        x: 5,
+      },
     }),
   )
   assert.equal(s.last, "a/one")
@@ -78,7 +83,30 @@ test("parseStore keeps good data, clamps bad fields and survives garbage", () =>
   assert.equal(s.pages["a/one"].activeMs, 0)
   assert.equal(s.pages["a/one"].manual, false)
   assert.equal(s.pages["a/one"].pos, 1)
+  assert.equal(s.pages["a/one"].aloud, 5)
+  assert.equal(s.pages["a/two"].aloud, undefined)
   assert.equal(s.pages.x, undefined)
+})
+
+describe("acceptAloud", () => {
+  test("stores the finished sentence of this page", () => {
+    assert.equal(acceptAloud({ index: 3, total: 10, slug: "a/one" }, "a/one"), 3)
+    assert.equal(acceptAloud({ index: 0, total: 10, slug: "a/one" }, "a/one"), 0)
+  })
+  test("the cursor may move back (the listener rewound)", () => {
+    assert.equal(acceptAloud({ index: 1, total: 10, slug: "a/one" }, "a/one"), 1)
+  })
+  test("drops events of another page or without a page", () => {
+    assert.equal(acceptAloud({ index: 3, total: 10, slug: "b/two" }, "a/one"), undefined)
+    assert.equal(acceptAloud({ index: 3, total: 10 }, "a/one"), undefined)
+    assert.equal(acceptAloud({ index: 3, slug: "" }, "a/one"), undefined)
+    assert.equal(acceptAloud(undefined, "a/one"), undefined)
+  })
+  test("drops damaged indexes", () => {
+    for (const index of [-1, NaN, Infinity, "3", undefined, 10]) {
+      assert.equal(acceptAloud({ index, total: 10, slug: "a/one" }, "a/one"), undefined, String(index))
+    }
+  })
 })
 
 test("summarize: book and topic percentages count done pages", () => {

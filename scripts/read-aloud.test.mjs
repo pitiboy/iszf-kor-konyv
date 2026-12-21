@@ -5,6 +5,8 @@ import fs from "node:fs"
 import vm from "node:vm"
 import { ReadAloud } from "../plugins/read-aloud/dist/index.js"
 
+const CLIENT = new URL("../plugins/read-aloud/dist/read-aloud.client.js", import.meta.url)
+
 test("read-aloud plugin exports a component constructor with its script and styles", () => {
   const component = ReadAloud()
   assert.equal(typeof component, "function")
@@ -25,4 +27,343 @@ test("read-aloud labels are Hungarian", () => {
   for (const label of ["Felolvasás indítása", "Előző mondat", "Mondat ismétlése", "Következő mondat", "Tempó"]) {
     assert.ok(src.includes(label), label)
   }
+})
+
+test("read-aloud source keeps the seek contract", () => {
+  const src = fs.readFileSync(CLIENT, "utf8")
+  // the store it reads is the reading-progress one (reading-progress-core.ts STORAGE_KEY)
+  assert.match(src, /"iszf-reading-progress:v1"/)
+  // scroll never picks the start sentence; pause is cancel + keep index
+  assert.doesNotMatch(src, /maxScroll|scrollY|sentenceIndexAtDepth/)
+  assert.doesNotMatch(src, /synth\.pause\(\)/)
+  assert.match(src, /slug: pageSlug/)
+  assert.match(src, /ev\.detail\.url/)
+})
+
+// ---- behaviour: the real client in a fake browser -----------------------------------------
+// Just enough DOM and Web Speech for the player: an article of one-sentence paragraphs (made-up
+// text), a speech engine the test drives by hand, and SPA navs fired as Quartz does.
+
+const STORE_KEY = "iszf-reading-progress:v1"
+
+function fakeElement(extra = {}) {
+  const target = new EventTarget()
+  return Object.assign(target, {
+    hidden: false,
+    dataset: {},
+    style: { setProperty() {} },
+    classList: { toggle() {} },
+    setAttribute() {},
+    closest: () => null,
+    querySelector: () => null,
+    getBoundingClientRect: () => ({ top: 500, bottom: 560, height: 60 }),
+    ...extra,
+  })
+}
+
+function browser() {
+  const storage = new Map()
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+  }
+  const win = new EventTarget()
+  const doc = new EventTarget()
+  let cleanups = []
+  const events = [] // iszf:read-aloud details
+  win.addEventListener("iszf:read-aloud", (e) => events.push(e.detail))
+
+  // speech engine: `current` is the utterance being spoken; the test ends it with finish()
+  const synth = Object.assign(new EventTarget(), {
+    current: null,
+    spoken: [],
+    speak(u) {
+      this.current = u
+      this.spoken.push(u.text)
+    },
+    cancel() {
+      const u = this.current
+      this.current = null
+      u?.onerror?.({ error: "interrupted" })
+    },
+    resume() {},
+    pause() {
+      throw new Error("pause() must not be used")
+    },
+    getVoices: () => [],
+  })
+
+  const ui = {
+    toggle: fakeElement({ textContent: "", title: "" }),
+    status: fakeElement({ textContent: "" }),
+    rate: fakeElement({ value: "1" }),
+    voice: fakeElement({ value: "", replaceChildren() {} }),
+    voiceBox: fakeElement(),
+  }
+  const root = fakeElement({
+    querySelector: (sel) =>
+      ({
+        ".ra-toggle": ui.toggle,
+        ".ra-status": ui.status,
+        '[data-setting="rate"]': ui.rate,
+        '[data-setting="voice"]': ui.voice,
+        ".ra-voice": ui.voiceBox,
+      })[sel] ?? null,
+  })
+  let article = null
+  const body = { dataset: { slug: "" } }
+
+  const document = Object.assign(doc, {
+    body,
+    documentElement: { style: { setProperty() {} } },
+    querySelector: (sel) => (sel === "article" ? article : sel.startsWith(".read-aloud") ? root : null),
+    createTreeWalker: (block) => {
+      let i = -1
+      return { nextNode: () => block.nodes[++i] ?? null }
+    },
+    createRange: () => ({
+      setStart() {},
+      setEnd() {},
+      getBoundingClientRect: () => ({ top: 200, bottom: 220 }),
+      isPointInRange: () => false,
+    }),
+  })
+  const window = Object.assign(win, {
+    speechSynthesis: synth,
+    localStorage,
+    innerHeight: 800,
+    scrollBy() {},
+    setInterval: () => 1,
+    clearInterval() {},
+    addCleanup: (fn) => cleanups.push(fn),
+  })
+  class SpeechSynthesisUtterance {
+    constructor(text) {
+      this.text = text
+    }
+  }
+  const context = vm.createContext({
+    window,
+    document,
+    localStorage,
+    SpeechSynthesisUtterance,
+    NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
+    CustomEvent,
+    AbortController,
+    setInterval: () => 1,
+    clearInterval() {},
+    Number,
+    JSON,
+    Math,
+  })
+  vm.runInContext(fs.readFileSync(CLIENT, "utf8"), context)
+
+  const api = {
+    synth,
+    events,
+    ui,
+    store: () => JSON.parse(localStorage.getItem(STORE_KEY) || "null"),
+    setStore: (pages) => localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, pages })),
+    setRaw: (raw) => localStorage.setItem(STORE_KEY, raw),
+    /** SPA navigation to `slug`, whose article has `n` sentences. */
+    nav(slug, n) {
+      cleanups.forEach((fn) => fn()) // Quartz runs the cleanups before the new page
+      cleanups = []
+      body.dataset.slug = slug
+      const blocks = Array.from({ length: n }, (_, i) => {
+        const block = fakeElement()
+        block.nodes = [{ data: `${slug} mondat ${i + 1}.`, parentElement: block }]
+        return block
+      })
+      article = fakeElement({ querySelectorAll: () => blocks })
+      document.dispatchEvent(new CustomEvent("nav", { detail: { url: slug } }))
+    },
+    /** reading-progress's "reset this page" button. */
+    resetPage(slug) {
+      window.dispatchEvent(new CustomEvent("iszf:reading-progress-reset", { detail: { slug } }))
+    },
+    press(action) {
+      const ev = new Event("click")
+      Object.defineProperty(ev, "target", { value: { closest: () => ({ dataset: { action } }) } })
+      root.dispatchEvent(ev)
+    },
+    /** The engine finishes the current sentence (onend). */
+    finish() {
+      const u = synth.current
+      synth.current = null
+      u.onend()
+    },
+    /** 1-based sentence the player would start at / is on, from its status line. */
+    at: () => Number(ui.status.textContent.split(" / ")[0]),
+    playingText: () => synth.current?.text,
+  }
+  return api
+}
+
+// What reading-progress does with the player's events (see acceptAloud in reading-progress-core):
+// store the cursor on the page the event names, but only if that is the page being shown.
+function attachProgress(b, currentSlug) {
+  b.events.length = 0
+  return () => {
+    for (const d of b.events) {
+      if (d.slug !== currentSlug()) continue
+      const store = b.store() ?? { v: 1, pages: {} }
+      store.pages[d.slug] = { ...(store.pages[d.slug] ?? {}), aloud: d.index }
+      b.setStore(store.pages)
+    }
+    b.events.length = 0
+  }
+}
+
+test("SPA: listen on A, go to B (starts at 1), back to A (continues after A's cursor)", () => {
+  const b = browser()
+  let slug = ""
+  const flush = attachProgress(b, () => slug)
+
+  b.nav((slug = "a/one"), 10)
+  assert.equal(b.at(), 1)
+  b.press("toggle")
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  b.finish()
+  b.finish()
+  b.finish() // sentences 1–3 done, the 4th is being read
+  assert.equal(b.playingText(), "a/one mondat 4.")
+  assert.deepEqual(
+    b.events.map((e) => [e.slug, e.index]),
+    [
+      ["a/one", 0],
+      ["a/one", 1],
+      ["a/one", 2],
+    ],
+  )
+  flush()
+
+  // navigate away mid-sentence: speech stops, and the stopped utterance cannot report anything
+  const stale = b.synth.current
+  b.nav((slug = "b/two"), 5)
+  assert.equal(b.synth.current, null)
+  stale.onend?.()
+  assert.equal(b.events.length, 0, "no aloud event after leaving the page")
+  assert.equal(b.at(), 1, "B shows 1/N")
+  assert.equal(b.ui.toggle.title, "Felolvasás indítása")
+  b.press("toggle")
+  assert.equal(b.playingText(), "b/two mondat 1.", "B plays from its first sentence")
+  b.finish()
+  flush()
+
+  b.nav((slug = "a/one"), 10)
+  assert.equal(b.at(), 4, "A shows where it would continue")
+  assert.equal(b.ui.toggle.title, "Felolvasás folytatása")
+  b.press("toggle")
+  assert.equal(b.playingText(), "a/one mondat 4.")
+  assert.equal(b.store().pages["b/two"].aloud, 0)
+  assert.equal(b.store().pages["a/one"].aloud, 2)
+})
+
+test("scroll depth never moves the start; another page's cursor is irrelevant", () => {
+  const b = browser()
+  b.setStore({
+    "deep/scrolled": { maxScroll: 95, activeMs: 600000, manual: false, pos: 0.9 },
+    "other/page": { maxScroll: 40, aloud: 7 },
+  })
+  b.nav("deep/scrolled", 33)
+  assert.equal(b.at(), 1)
+  b.press("toggle")
+  assert.equal(b.playingText(), "deep/scrolled mondat 1.")
+})
+
+test("pause then play stays on the same sentence, even if the engine fires a late onend", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.finish()
+  b.finish()
+  const paused = b.synth.current
+  assert.equal(paused.text, "a/one mondat 3.")
+  b.press("toggle") // pause
+  assert.equal(b.synth.current, null)
+  paused.onend() // Chromium may deliver this late; it must not advance
+  assert.equal(b.at(), 3)
+  b.press("toggle") // play
+  assert.equal(b.playingText(), "a/one mondat 3.")
+  b.press("toggle")
+  b.press("toggle")
+  assert.equal(b.playingText(), "a/one mondat 3.", "repeated pause/play does not drift")
+})
+
+test("the store is read once per visit: pause/play does not re-seek from it", () => {
+  const b = browser()
+  b.setStore({ "a/one": { maxScroll: 30, aloud: 4 } })
+  b.nav("a/one", 10)
+  b.press("toggle")
+  assert.equal(b.playingText(), "a/one mondat 6.")
+  b.press("prev")
+  b.press("prev")
+  assert.equal(b.playingText(), "a/one mondat 4.")
+  b.press("toggle") // pause
+  b.setStore({ "a/one": { maxScroll: 30, aloud: 8 } })
+  b.press("toggle") // play
+  assert.equal(b.playingText(), "a/one mondat 4.")
+})
+
+test("a page listened to the end, or marked read, starts over", () => {
+  const b = browser()
+  b.setStore({ "a/one": { aloud: 9 }, "b/two": { aloud: 2, manual: true } })
+  b.nav("a/one", 10)
+  assert.equal(b.at(), 1)
+  b.nav("b/two", 10)
+  assert.equal(b.at(), 1)
+})
+
+test("a cursor beyond a shortened page starts over; a damaged store is ignored", () => {
+  const b = browser()
+  b.setStore({ "a/one": { aloud: 40 }, "b/two": { aloud: "x" } })
+  b.nav("a/one", 10)
+  assert.equal(b.at(), 1)
+  b.nav("b/two", 4)
+  assert.equal(b.at(), 1)
+  b.setRaw("{not json")
+  b.nav("a/one", 10)
+  assert.equal(b.at(), 1)
+})
+
+test("resetting the page in reading progress makes the player start over", () => {
+  const b = browser()
+  b.setStore({ "a/one": { aloud: 4 } })
+  b.nav("a/one", 10)
+  assert.equal(b.at(), 6)
+  b.resetPage("b/two") // another page's reset changes nothing here
+  assert.equal(b.at(), 6)
+  b.setStore({ "a/one": { maxScroll: 0 } })
+  b.resetPage("a/one")
+  assert.equal(b.at(), 1)
+  assert.equal(b.ui.toggle.title, "Felolvasás indítása")
+  b.press("toggle")
+  assert.equal(b.playingText(), "a/one mondat 1.")
+})
+
+test("finishing the page goes back to sentence 1 and the last event is the last sentence", () => {
+  const b = browser()
+  b.nav("a/one", 2)
+  b.press("toggle")
+  b.finish()
+  b.finish()
+  assert.equal(b.synth.current, null)
+  assert.equal(b.at(), 1)
+  assert.deepEqual(
+    b.events.map((e) => [e.index, e.total]),
+    [
+      [0, 2],
+      [1, 2],
+    ],
+  )
+})
+
+test("the first play reads this page's cursor fresh (it may have changed since the page loaded)", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  assert.equal(b.at(), 1)
+  b.setStore({ "a/one": { aloud: 3 } }) // e.g. listened on in another tab
+  b.press("toggle")
+  assert.equal(b.playingText(), "a/one mondat 5.")
 })

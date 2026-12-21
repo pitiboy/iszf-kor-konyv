@@ -1,6 +1,16 @@
 // Read-aloud player (browser side). Reads the article sentence by sentence with the browser's
 // own speech synthesis (Web Speech API), highlights the current sentence and can repeat it.
 // Nothing is sent anywhere by this script; the voice itself is the browser's or the OS's.
+// Bridges to reading progress via window events: iszf:reader-active, iszf:read-aloud.
+//
+// Where to start (the seek contract):
+// - Each page visit (also an SPA nav) starts from scratch: speech stopped, index 0.
+// - The only thing that may move the start is this page's own read-aloud cursor in the
+//   reading-progress store (`aloud`, the last finished sentence): play continues after it.
+//   Scroll depth (stored or live) never picks the sentence.
+// - A page listened to the end, or marked read by hand, starts over at sentence 1.
+// - The store is consulted once per visit, on the first play; pause/play after that keeps the
+//   current sentence (cancel + keep index; SpeechSynthesis.pause() is not used).
 ;(() => {
   const synth = window.speechSynthesis
   const SKIP = "sup, pre, code, .katex, nav, .page-nav, section[data-footnotes], .footnotes, .read-aloud, script, style"
@@ -8,10 +18,16 @@
   const SENTENCE = /[^.!?…]+(?:[.!?…]+["'”»)\]]*|$)\s*/g
   const highlights = typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined"
 
+  const STORE_KEY = "iszf-reading-progress:v1" // reading-progress-core.ts STORAGE_KEY
+
   let sentences = [] // { text, block, range }
   let index = 0
   let playing = false
+  let startedThisVisit = false // true once the store's cursor was applied (or the user moved)
+  let pageSlug = "" // slug for this visit; stamped on aloud events so progress cannot leak
   let token = 0 // bumps on every cancel, so a stale utterance's events are ignored
+  let activityTimer = 0
+  let setupAbort = null // aborts prior visit's listeners (guards against stacked handlers)
   let rate = Number(localStorage.getItem("read-aloud-rate") || "1")
   let voiceName = localStorage.getItem("read-aloud-voice") || ""
 
@@ -60,6 +76,29 @@
     return out
   }
 
+  // This page's record in the reading-progress store, or null. Only `slug` is looked at.
+  function storedPage(slug) {
+    if (!slug) return null
+    try {
+      const data = JSON.parse(localStorage.getItem(STORE_KEY) || "null")
+      const rec = data && data.v === 1 && data.pages ? data.pages[slug] : null
+      return rec && typeof rec === "object" ? rec : null
+    } catch {
+      return null
+    }
+  }
+
+  // Where play starts on this page: after this page's aloud cursor, else sentence 0.
+  function resumeIndex(slug, total) {
+    if (total <= 0) return 0
+    const rec = storedPage(slug)
+    if (!rec || rec.manual === true) return 0
+    const aloud = rec.aloud
+    if (typeof aloud !== "number" || !Number.isFinite(aloud) || aloud < 0) return 0
+    const next = Math.floor(aloud) + 1
+    return next >= total ? 0 : next // listened to the end: start over
+  }
+
   function hungarianVoices() {
     return synth.getVoices().filter((v) => v.lang?.toLowerCase().replace("_", "-").startsWith("hu"))
   }
@@ -71,14 +110,51 @@
     return hu.find((v) => v.name === voiceName) || hu.find(natural) || hu[0] || null
   }
 
+  function pulseActive() {
+    window.dispatchEvent(new CustomEvent("iszf:reader-active"))
+  }
+
+  function startActivityPulse() {
+    stopActivityPulse()
+    pulseActive()
+    activityTimer = window.setInterval(pulseActive, 1000)
+  }
+
+  function stopActivityPulse() {
+    if (activityTimer) {
+      clearInterval(activityTimer)
+      activityTimer = 0
+    }
+  }
+
+  function emitAloud(completedIndex) {
+    if (!pageSlug) return
+    window.dispatchEvent(
+      new CustomEvent("iszf:read-aloud", {
+        detail: {
+          index: completedIndex,
+          total: sentences.length,
+          playing,
+          slug: pageSlug, // progress handler must ignore events from another page
+        },
+      }),
+    )
+  }
+
   function setUI(root) {
     const toggle = root.querySelector(".ra-toggle")
+    const startAt = sentences.length ? index : 0
+    let label = "Felolvasás indítása"
+    if (playing) label = "Szünet"
+    else if (startAt > 0) label = "Felolvasás folytatása"
     toggle.textContent = playing ? "⏸" : "▶"
-    toggle.setAttribute("aria-label", playing ? "Szünet" : "Felolvasás indítása")
-    toggle.title = toggle.getAttribute("aria-label")
+    toggle.setAttribute("aria-label", label)
+    toggle.title = label
     root.classList.toggle("is-playing", playing)
     const status = root.querySelector(".ra-status")
-    status.textContent = sentences.length ? `${Math.min(index + 1, sentences.length)} / ${sentences.length}` : ""
+    status.textContent = sentences.length
+      ? `${Math.min(startAt + 1, sentences.length)} / ${sentences.length}`
+      : ""
   }
 
   function mark() {
@@ -111,6 +187,12 @@
 
   function stopSpeech() {
     token++
+    try {
+      // Some engines won't cancel a paused utterance until resumed.
+      synth.resume()
+    } catch {
+      /* ignore */
+    }
     synth.cancel()
   }
 
@@ -119,32 +201,58 @@
     const s = sentences[index]
     if (!s) {
       playing = false
+      stopActivityPulse()
       index = 0
       mark()
       setUI(root)
       return
     }
     const mine = token
+    const completed = index
     const u = new SpeechSynthesisUtterance(s.text)
     u.lang = "hu-HU"
     u.rate = rate
     const voice = pickVoice()
     if (voice) u.voice = voice
     u.onend = () => {
+      // Token bump on pause/cancel drops stale onend — engines must not advance while paused.
       if (mine !== token || !playing) return
+      emitAloud(completed)
+      pulseActive()
       index++
       speak(root)
     }
     u.onerror = (e) => {
       if (mine !== token || e.error === "interrupted" || e.error === "canceled") return
       playing = false
+      stopActivityPulse()
       setUI(root)
       root.querySelector(".ra-status").textContent = "Hiba a felolvasásban"
     }
+    pulseActive()
     mark()
     scrollIntoViewIfNeeded()
     setUI(root)
     synth.speak(u)
+  }
+
+  // Pause = cancel + keep index. Do NOT use speechSynthesis.pause()/resume(): in Chromium a
+  // delayed onend after resume advances the index (felt like "jumping twice as far").
+  function pausePlayback(root) {
+    playing = false
+    stopActivityPulse()
+    stopSpeech()
+    setUI(root)
+  }
+
+  function resumeOrStart(root) {
+    // First play of the visit: continue after this page's stored cursor (read fresh, so a
+    // "reset this page" since setup counts). Later plays keep the paused sentence.
+    if (!startedThisVisit) index = resumeIndex(pageSlug, sentences.length)
+    startedThisVisit = true
+    playing = true
+    startActivityPulse()
+    speak(root)
   }
 
   function fillVoices(root) {
@@ -164,18 +272,32 @@
     root.classList.toggle("no-hu-voice", hu.length === 0)
   }
 
-  function setup() {
+  function setup(ev) {
+    setupAbort?.abort()
+    setupAbort = typeof AbortController !== "undefined" ? new AbortController() : null
+    const signal = setupAbort?.signal
+
+    // Prefer the nav event slug — body[data-slug] can lag a tick behind micromorph.
+    pageSlug = (ev && ev.detail && ev.detail.url) || document.body.dataset.slug || ""
+
     const root = document.querySelector(".read-aloud")
     const article = document.querySelector("article")
+    stopActivityPulse()
     stopSpeech()
     playing = false
-    index = 0
+    startedThisVisit = false
+    index = 0 // nothing carries over from the previous page
     if (highlights) CSS.highlights.delete("read-aloud")
     reserveSpace(null)
     if (!root || !article || !synth) return
     sentences = collect(article)
-    if (!sentences.length) return
+    if (!sentences.length) {
+      root.hidden = true
+      return
+    }
     root.hidden = false
+    // Show where play would start; applied for real (re-read) on the first play.
+    index = resumeIndex(pageSlug, sentences.length)
 
     const rateSelect = root.querySelector('[data-setting="rate"]')
     rateSelect.value = String(rate)
@@ -187,18 +309,16 @@
       const action = e.target.closest("[data-action]")?.dataset.action
       if (!action) return
       if (action === "toggle") {
-        playing = !playing
-        if (playing) speak(root)
-        else {
-          stopSpeech()
-          setUI(root)
-        }
+        if (playing) pausePlayback(root)
+        else resumeOrStart(root)
         return
       }
       if (action === "prev") index = Math.max(0, index - 1)
       if (action === "next") index = Math.min(sentences.length - 1, index + 1)
-      // repeat: same index
+      // repeat / prev / next: always (re)start that sentence
+      startedThisVisit = true
       playing = true
+      startActivityPulse()
       speak(root)
     }
     const onChange = (e) => {
@@ -223,6 +343,7 @@
       if (found < 0 && block) found = sentences.findIndex((s) => s.block === block)
       if (found >= 0) {
         index = found
+        startedThisVisit = true
         speak(root)
       }
     }
@@ -231,24 +352,34 @@
       reserveSpace(root)
     }
     const onResize = () => reserveSpace(root)
+    // "Reset this page" in reading progress: start over, unless we are mid-listen.
+    const onProgressReset = (e) => {
+      if (e.detail?.slug !== pageSlug || playing) return
+      index = 0
+      startedThisVisit = false
+      setUI(root)
+    }
 
-    root.addEventListener("click", onClick)
-    root.addEventListener("change", onChange)
-    article.addEventListener("click", onArticleClick)
-    synth.addEventListener?.("voiceschanged", onVoices)
-    window.addEventListener("resize", onResize)
+    const opts = signal ? { signal } : undefined
+    root.addEventListener("click", onClick, opts)
+    root.addEventListener("change", onChange, opts)
+    article.addEventListener("click", onArticleClick, opts)
+    synth.addEventListener?.("voiceschanged", onVoices, opts)
+    window.addEventListener("resize", onResize, opts)
+    window.addEventListener("iszf:reading-progress-reset", onProgressReset, opts)
     window.addCleanup?.(() => {
-      root.removeEventListener("click", onClick)
-      root.removeEventListener("change", onChange)
-      article.removeEventListener("click", onArticleClick)
-      synth.removeEventListener?.("voiceschanged", onVoices)
-      window.removeEventListener("resize", onResize)
+      setupAbort?.abort()
+      stopActivityPulse()
       reserveSpace(null)
       stopSpeech()
       playing = false
+      startedThisVisit = false
     })
   }
 
   document.addEventListener("nav", setup)
-  window.addEventListener("pagehide", () => synth?.cancel())
+  window.addEventListener("pagehide", () => {
+    stopActivityPulse()
+    synth?.cancel()
+  })
 })()

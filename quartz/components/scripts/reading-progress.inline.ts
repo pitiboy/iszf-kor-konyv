@@ -4,6 +4,7 @@ import {
   PageRecord,
   STORAGE_KEY,
   Store,
+  acceptAloud,
   formatDuration,
   newRecord,
   parseManifest,
@@ -80,9 +81,11 @@ function track(percent: number): HTMLElement {
   return outer
 }
 
-async function init() {
+async function init(ev?: CustomEventMap["nav"]) {
   const mine = ++generation
-  const slug = document.body.dataset.slug
+  // Same source as the read-aloud player (nav detail.url == body[data-slug]), so the slug its
+  // events carry always compares equal to ours.
+  const slug = ev?.detail?.url || document.body.dataset.slug
   if (!slug) return
   const root = rootUrl(slug)
   const manifest = await loadManifest(root)
@@ -330,6 +333,21 @@ async function init() {
     ]
     for (const [name, fn] of events) window.addEventListener(name, fn, { passive: true })
 
+    // Read-aloud keeps the reader "active" while speaking (no scroll needed).
+    const onReaderActive = () => touch()
+    // The player's sentence cursor for this page; events naming another page are dropped.
+    const onReadAloud = (e: Event) => {
+      if (!rec) return
+      const next = acceptAloud((e as CustomEvent).detail, slug)
+      if (next === undefined || next === rec.aloud) return
+      rec.aloud = next
+      rec.updatedAt = Date.now()
+      dirty = true
+      save()
+    }
+    window.addEventListener("iszf:reader-active", onReaderActive)
+    window.addEventListener("iszf:read-aloud", onReadAloud)
+
     let ticks = 0
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible" || Date.now() - lastActive > IDLE_MS || !rec)
@@ -356,6 +374,8 @@ async function init() {
     window.addEventListener("pagehide", onHide)
     cleanups.push(() => {
       for (const [name, fn] of events) window.removeEventListener(name, fn)
+      window.removeEventListener("iszf:reader-active", onReaderActive)
+      window.removeEventListener("iszf:read-aloud", onReadAloud)
       clearInterval(timer)
       cancelAnimationFrame(frame)
       document.removeEventListener("visibilitychange", flush)
@@ -380,6 +400,8 @@ async function init() {
       dirty = true
       save()
       update()
+      // the player shows where it would continue: tell it this page starts over
+      window.dispatchEvent(new CustomEvent("iszf:reading-progress-reset", { detail: { slug } }))
     })
   }
 

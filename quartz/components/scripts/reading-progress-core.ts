@@ -26,6 +26,11 @@ export interface PageRecord {
   updatedAt: number
   /** Scroll position when last seen, as a share of the document height (0-1), to resume. */
   pos: number
+  /**
+   * Read-aloud cursor: the last sentence the player finished on this page (0-based). The player
+   * continues after it on the next visit. Cleared on page reset.
+   */
+  aloud?: number
 }
 
 export interface Store {
@@ -92,7 +97,7 @@ export function parseStore(raw: string | null): Store {
     const store = emptyStore()
     for (const [slug, r] of Object.entries<any>(data.pages)) {
       if (!r || typeof r !== "object") continue
-      store.pages[slug] = {
+      const page: PageRecord = {
         maxScroll: Math.round(num(r.maxScroll, 0, 100)),
         activeMs: Math.round(num(r.activeMs, 0, 1e9)),
         manual: r.manual === true,
@@ -100,6 +105,10 @@ export function parseStore(raw: string | null): Store {
         updatedAt: num(r.updatedAt, 0, Number.MAX_SAFE_INTEGER),
         pos: num(r.pos, 0, 1),
       }
+      if (typeof r.aloud === "number" && Number.isFinite(r.aloud)) {
+        page.aloud = Math.round(num(r.aloud, 0, 1e6))
+      }
+      store.pages[slug] = page
     }
     if (typeof data.last === "string") store.last = data.last
     return store
@@ -156,4 +165,27 @@ export function formatDuration(ms: number): string {
   if (s < 60) return `${s} mp`
   const m = Math.floor(s / 60)
   return m < 60 ? `${m} perc` : `${Math.floor(m / 60)} ó ${m % 60} perc`
+}
+
+/** What the read-aloud player reports when it finishes a sentence (`iszf:read-aloud`). */
+export interface AloudDetail {
+  index?: unknown
+  total?: unknown
+  slug?: unknown
+}
+
+/**
+ * The read-aloud cursor to store for `slug` from a player event, or undefined to ignore it.
+ * The event must name this exact page: one without a slug, or from another page (a stale
+ * listener, an SPA race), is dropped so a cursor never lands on the wrong page. The cursor is the
+ * last finished sentence, so it may also move back (the listener rewound); the player continues
+ * after it on the next visit. Seeking is the player's job and uses only this cursor, never scroll.
+ */
+export function acceptAloud(detail: AloudDetail | null | undefined, slug: string): number | undefined {
+  if (!detail || typeof detail.slug !== "string" || detail.slug !== slug) return undefined
+  const idx = detail.index
+  if (typeof idx !== "number" || !Number.isFinite(idx) || idx < 0) return undefined
+  const total = detail.total
+  if (typeof total === "number" && Number.isFinite(total) && idx >= total) return undefined
+  return Math.floor(idx)
 }
