@@ -42,7 +42,7 @@ The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, be
 
 ## Read-aloud sample (experiment)
 
-Turns one paragraph into speech with [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural TTS that runs on your own computer (Apple Silicon is fine, no GPU needed). The text never leaves the machine. It tries the three Hungarian voices (`anna`, `berta`, `imre`) so they can be compared.
+Turns a content file into speech with [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural TTS that runs on your own computer (Apple Silicon is fine, no GPU needed). The text never leaves the machine. It tries the three Hungarian voices (`anna`, `berta`, `imre`) so they can be compared.
 
 Once, in this repo (needs Python 3.9+; `brew install ffmpeg` is optional and gives MP3 instead of WAV):
 
@@ -50,14 +50,14 @@ Once, in this repo (needs Python 3.9+; `brew install ffmpeg` is optional and giv
 npm run tts:setup    # Piper into ~/iszf-tts/venv
 ```
 
-Then, for example the first paragraph of a unit's explanation layer:
+Then, for example a unit's whole explanation layer:
 
 ```bash
 npm run tts:sample -- ../iszf-kor-konyv-tartalom/content/06-lenyek-szuletese/01-a-leny-tudatossaganak-teremtese-2-magyarazat.md
 open ~/iszf-tts/samples
 ```
 
-Options: `--paragraph 3` (which prose paragraph, from 1), `--voice hu_HU-imre-medium` (one voice instead of all three), `--speed 1.0` (default 0.9, a little slower than Piper's own pace), `--out DIR`. The first run downloads each voice (about 60 MB) into `~/iszf-tts/voices`. The samples and the text that was read go to `~/iszf-tts/samples`, outside the repo: audio made from the text must not be committed either.
+Options: `--paragraph 3` (only that prose paragraph, from 1; default is the whole file), `--voice hu_HU-imre-medium` (one voice instead of all three), `--speed 1.0` (default 0.9, a little slower than Piper's own pace), `--out DIR`. The first run downloads each voice (about 60 MB) into `~/iszf-tts/voices`. The samples and the text that was read go to `~/iszf-tts/samples`, outside the repo: audio made from the text must not be committed either.
 
 ## Layout
 

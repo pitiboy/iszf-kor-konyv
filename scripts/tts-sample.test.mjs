@@ -14,3 +14,7 @@ test("only prose paragraphs are picked: no headings, lists, navigation or footno
 test("markdown is turned into plain text to read", () => {
   assert.equal(toSpeech(proseParagraphs(sample)[0]), "Első bekezdés kiemeléssel és egy hivatkozással. Második sora.")
 })
+
+test("escaped brackets are read without the backslash", () => {
+  assert.equal(toSpeech("Példa \\[közbevetés\\] itt."), "Példa [közbevetés] itt.")
+})

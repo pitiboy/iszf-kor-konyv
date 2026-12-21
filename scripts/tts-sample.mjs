@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Read-aloud experiment: turns one paragraph of a content file into speech on this machine
+// Read-aloud experiment: turns a content file (or one paragraph of it) into speech on this machine
 // with Piper (local neural TTS), so the text never leaves the computer.
 //
 //   node scripts/tts-sample.mjs <file.md> [--paragraph N] [--voice NAME|all] [--speed X] [--out DIR]
@@ -33,6 +33,7 @@ export function toSpeech(paragraph) {
     .replace(/\[\[([^\]]+)\]\]/g, (_, p) => path.basename(p)) // [[path]]
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // [text](url), images
     .replace(/(\*\*|__|\*|_|`)/g, "")
+    .replace(/\\([[\]()])/g, "$1") // escaped brackets
     .replace(/\s*\n\s*/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim()
@@ -58,10 +59,12 @@ function hasCommand(cmd) {
 function main(args) {
   const file = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--")))
   if (!file) {
-    console.error("Usage: node scripts/tts-sample.mjs <file.md> [--paragraph N] [--voice NAME|all] [--speed X] [--out DIR]")
+    console.error(
+      "Usage: node scripts/tts-sample.mjs <file.md> [--paragraph N] [--voice NAME|all] [--speed X] [--out DIR]",
+    )
     process.exit(2)
   }
-  const index = Number(arg(args, "--paragraph", "1"))
+  const only = arg(args, "--paragraph", null) // default: the whole file
   const voiceArg = arg(args, "--voice", "all")
   const voices = voiceArg === "all" ? HU_VOICES : [voiceArg]
   // Piper's length scale: above 1 is slower. --speed 0.9 reads 10% slower.
@@ -75,15 +78,18 @@ function main(args) {
     process.exit(1)
   }
   const paragraphs = proseParagraphs(fs.readFileSync(file, "utf8"))
-  const paragraph = paragraphs[index - 1]
-  if (!paragraph) {
-    console.error(`No paragraph ${index}; the file has ${paragraphs.length} prose paragraphs.`)
+  const picked = only === null ? paragraphs : paragraphs.slice(only - 1, only)
+  if (!picked.length) {
+    console.error(
+      `Nothing to read (paragraph: ${only ?? "all"}); the file has ${paragraphs.length} prose paragraphs.`,
+    )
     process.exit(1)
   }
-  const text = toSpeech(paragraph)
+  // One paragraph per line: Piper reads its input line by line.
+  const text = picked.map(toSpeech).join("\n")
   fs.mkdirSync(outDir, { recursive: true })
   fs.mkdirSync(voiceDir, { recursive: true })
-  const stem = `${path.basename(file, ".md")}-p${index}`
+  const stem = path.basename(file, ".md") + (only === null ? "" : `-p${only}`)
   fs.writeFileSync(path.join(outDir, `${stem}.txt`), text + "\n")
 
   const mp3 = hasCommand("ffmpeg")
@@ -95,11 +101,37 @@ function main(args) {
     }
     const wav = path.join(outDir, `${stem}-${voice}.wav`)
     const started = Date.now()
-    run(python, ["-m", "piper_tts", "-m", model, "--length-scale", lengthScale, "--sentence-silence", "0.4", "-f", wav], { input: text })
+    run(
+      python,
+      [
+        "-m",
+        "piper_tts",
+        "-m",
+        model,
+        "--length-scale",
+        lengthScale,
+        "--sentence-silence",
+        "0.4",
+        "-f",
+        wav,
+      ],
+      { input: text },
+    )
     let result = wav
     if (mp3) {
       result = wav.replace(/\.wav$/, ".mp3")
-      run("ffmpeg", ["-loglevel", "error", "-y", "-i", wav, "-codec:a", "libmp3lame", "-q:a", "4", result])
+      run("ffmpeg", [
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        wav,
+        "-codec:a",
+        "libmp3lame",
+        "-q:a",
+        "4",
+        result,
+      ])
       fs.rmSync(wav)
     }
     console.log(`${voice}: ${result} (${((Date.now() - started) / 1000).toFixed(1)} s)`)
