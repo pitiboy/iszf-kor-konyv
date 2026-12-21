@@ -12,9 +12,10 @@ const MIN_READ_MS = 8000
 /**
  * How much faster than the estimated pace (WORDS_PER_MINUTE) a reader may get through a page and
  * still have it count. The depth reached is capped by the time spent: text that has only been on
- * screen (a short page that fits it, a fast scroll to the end) is not read yet.
+ * screen (a short page that fits it, a fast scroll to the end) is not read yet. 1: the page fills
+ * up in its estimated reading time, the same pace as the "N perces olvasás" label.
  */
-export const MAX_PACE = 2
+export const MAX_PACE = 1
 /** No scroll, key or pointer activity for this long: the reader is not counted as reading. */
 export const IDLE_MS = 30_000
 
