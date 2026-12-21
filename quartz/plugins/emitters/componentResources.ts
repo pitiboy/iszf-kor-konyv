@@ -9,6 +9,8 @@ import spaRouterScript from "../../components/scripts/spa.inline"
 import popoverScript from "../../components/scripts/popover.inline"
 // @ts-ignore
 import prefetchScript from "../../components/scripts/prefetch.inline"
+// @ts-ignore
+import readingProgressScript from "../../components/scripts/reading-progress.inline"
 import baseStyles from "../../styles/base.scss"
 import customStyles from "../../styles/custom.scss"
 import popoverStyle from "../../components/styles/popover.scss"
@@ -109,6 +111,9 @@ function addGlobalPageResources(ctx: BuildCtx, componentResources: ComponentReso
   // offline builds (util/offline.ts) have no SPA navigation, popovers or prefetching: all
   // three fetch pages, which a browser blocks for a site opened from disk
   const offline = isOffline(ctx.argv)
+
+  // reading progress (#40): inert unless the build wrote reading-progress.json
+  if (!offline) componentResources.afterDOMLoaded.push(readingProgressScript)
 
   // popovers
   if (cfg.enablePopovers && !offline) {

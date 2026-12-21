@@ -54,7 +54,7 @@ Preview: `npm run dev`, then open a unit's page.
 - `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
 - `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
 - `plugins/read-aloud/`: read-aloud player (local Quartz plugin)
-- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too)
+- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too) – see [docs/BUILD-AND-DEPLOY.md](docs/BUILD-AND-DEPLOY.md)
 - `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
 
 ## Deployment setup (once)
@@ -64,6 +64,10 @@ Preview: `npm run dev`, then open a unit's page.
 3. **Cloudflare Access.** Zero Trust → Access → Applications → Self-hosted, public hostnames (custom input) `iszf-kor-konyv-belso.pages.dev` and `*.iszf-kor-konyv-belso.pages.dev`, an Allow policy listing the permitted emails, login with One-time PIN. The Pages project must exist first.
 
 Without the secrets the build still runs and the deploy is skipped; the site is then downloadable as a workflow artifact.
+
+### Preview deploy
+
+*Actions → Preview deploy → Run workflow* builds any code ref and any content ref (branch, tag or full SHA) for one variant and deploys it as a Cloudflare Pages **preview**, never to production. The URL (`https://preview-<name>.<project>.pages.dev`) is in the run summary. Internal previews stay behind Cloudflare Access through the `*.iszf-kor-konyv-belso.pages.dev` hostname.
 
 ## Tasks
 

@@ -9,7 +9,12 @@
 // In both variants the unit page shows its layers one after another on a single
 // page, so the rhythm of the book is preserved. Source files are never modified.
 //
-// Strings in LAYERS[].label and SEE_ALSO are reader-facing and stay Hungarian.
+// Internal variant only: also writes reading-progress.json, the list of countable pages (slug,
+// topic folder, title, word count) that the reading-progress script needs (#40). The public
+// variant gets no such file, which switches the feature off there.
+//
+// Strings in LAYERS[].label, SEE_ALSO, RELABEL and UNITS_HEADING are reader-facing and stay
+// Hungarian.
 import fs from "node:fs"
 import path from "node:path"
 
@@ -30,6 +35,18 @@ const SEE_ALSO = "Külön oldalon"
 const LAYER_LIST_HEADING = "## A három réteg"
 // Unit navigation line ("previous unit" / "next unit") that the inlined layers go above.
 const UNIT_NAV = /\n(?:Előző|Következő) egység/
+
+// Topics keep the name "téma"; a unit is a "fejezet" (chapter) of its topic. Only the displayed
+// navigation labels change, the content repo keeps its own words.
+const RELABEL = {
+  "Előző egység": "Előző fejezet",
+  "Következő egység": "Következő fejezet",
+  Egység: "Fejezet",
+}
+const RELABEL_RE = new RegExp(`(^|·\\s*)(${Object.keys(RELABEL).join("|")}):(?=\\s*\\[\\[)`, "gm")
+const relabel = (text) => text.replace(RELABEL_RE, (_, pre, label) => `${pre}${RELABEL[label]}:`)
+// Topic page: the flat unit list becomes a numbered list of units, each with its layers.
+const UNITS_HEADING = "## Egységek"
 
 const isDropped = (rel) =>
   variant === "public" && rel.replace(/\.md$/, "").endsWith(ONTOLOGY_SUFFIX)
@@ -95,8 +112,17 @@ function wrapLayerPage(text, css) {
 
 // Prev/next navigation lines, e.g. "Előző egység: [[a|A]] · Következő egység: [[b|B]]",
 // become call-to-action cards (styled in quartz/styles/custom.scss). The whole card is clickable.
-const NAV_LABELS = { "Előző egység": "prev", "Következő egység": "next", "Következő téma": "next", Következő: "next" }
-const NAV_SEGMENT = /^(Előző egység|Következő egység|Következő téma|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
+// Runs after relabel(), so it sees the site's labels.
+const NAV_LABELS = {
+  "Előző téma": "prev",
+  "Előző fejezet": "prev",
+  "Előző réteg": "prev",
+  "Következő réteg": "next",
+  "Következő téma": "next",
+  "Következő fejezet": "next",
+  Következő: "next",
+}
+const NAV_SEGMENT = /^(Előző téma|Előző fejezet|Előző réteg|Következő téma|Következő fejezet|Következő réteg|Következő):\s*\[\[([^\]|]+)\|([^\]]+)\]\]$/
 
 function navCards(text) {
   return text
@@ -107,7 +133,7 @@ function navCards(text) {
       const cards = segments.map(([, label, target, title]) => {
         const dir = NAV_LABELS[label]
         const arrow = dir === "next" ? `${title} →` : `← ${title}`
-        return `<div class="page-nav-card page-nav-${dir}">\n\n<span class="page-nav-label">${label}</span>\n\n[[${target}|${arrow}]]\n\n</div>`
+        return `<div class="page-nav-card page-nav-${dir}">\n\n<span class="page-nav-label">${label}:</span> [[${target}|${arrow}]]\n\n</div>`
       })
       return `<nav class="page-nav">\n\n${cards.join("\n\n")}\n\n</nav>`
     })
@@ -143,9 +169,59 @@ function stripDroppedLinks(text, dropped) {
   return out.join("\n")
 }
 
+// Replaces the topic's unit list ("- [[unit|Title]]" lines, with an optional "## Egységek"
+// heading above) with a numbered list of sections; under each, its layers as anchor links into
+// the unit page, which shows all layers in order. The site CSS hides the folder page's own
+// date-sorted listing when this block is present.
+function topicUnits(text, isUnit, layersOf) {
+  const lines = text.split("\n")
+  const item = /^\s*[-*]\s*\[\[([^\]|#]+)\|([^\]]+)\]\]\s*$/
+  const unitAt = (i) => {
+    const m = lines[i]?.match(item)
+    return m && isUnit(m[1]) ? m : null
+  }
+  const first = lines.findIndex((_, i) => unitAt(i))
+  if (first < 0) return text
+  let last = first
+  while (unitAt(last + 1)) last++
+  let start = first
+  let k = first - 1
+  while (k >= 0 && !lines[k].trim()) k--
+  if (k >= 0 && lines[k].trim() === UNITS_HEADING) start = k
+  const items = []
+  for (let i = first; i <= last; i++) {
+    const [, target, title] = unitAt(i)
+    items.push(`${i - first + 1}. [[${target}|${title}]]`)
+    for (const l of layersOf(target))
+      items.push(`   - <span class="topic-layer layer-${l.css}">[[${target}#${l.label}|${l.label}]]</span>`)
+  }
+  const block = `<div class="topic-units">\n\n${UNITS_HEADING}\n\n${items.join("\n")}\n\n</div>`
+  return [...lines.slice(0, start), block, ...lines.slice(last + 1)].join("\n")
+}
+
+// Folder indexes that list their own pages: the folder page's automatic listing is hidden.
+const OWN_LISTING = `<span class="own-listing"></span>`
+
 const files = walk(src)
+// Topic pages only link forward ("Következő téma"); derive the previous topic from that.
+const prevTopic = {}
+for (const rel of files) {
+  if (!rel.endsWith("/index.md")) continue
+  const m = fs.readFileSync(path.join(src, rel), "utf8").match(/^Következő téma:\s*\[\[([^\]|#]+)\|/m)
+  if (m) prevTopic[m[1]] = rel.replace(/\.md$/, "")
+}
 const notes = new Set(files.filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")))
 const dropped = new Set([...notes].filter((n) => isDropped(n + ".md")))
+
+// Folder indexes, the home page and the sources are not "read" pages.
+const isCountable = (id) => id !== "index" && !id.endsWith("/index") && !id.startsWith("99-forrasok/")
+const wordCount = (md) =>
+  (md
+    .replace(/^---\n[\s\S]*?\n---\n?/, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, "$1")
+    .match(/[\p{L}\p{N}]+/gu) ?? []).length
+const progressPages = {}
 
 fs.rmSync(dest, { recursive: true, force: true })
 let written = 0
@@ -191,12 +267,44 @@ for (const rel of files) {
     }
   }
 
+  const layersOf = (unit) => LAYERS.filter((l) => notes.has(unit + l.suffix) && !dropped.has(unit + l.suffix))
+  if (/\n\s*-\s*topic\s*\n/.test(fm))
+    text = topicUnits(text, (t) => notes.has(t) && layersOf(t).length > 0, layersOf)
+  if (prevTopic[id] && notes.has(prevTopic[id])) {
+    const title = fs.readFileSync(path.join(src, prevTopic[id] + ".md"), "utf8").match(/^title:\s*"?(.*?)"?\s*$/m)?.[1]
+    if (title) text = text.replace(/^(Következő téma:)/m, `Előző téma: [[${prevTopic[id]}|${title}]] · $1`)
+  }
+  if (id.endsWith("/index") && /\[\[/.test(text)) text = text.trimEnd() + "\n\n" + OWN_LISTING + "\n"
+
   const ownLayer = LAYERS.find((l) => id.endsWith(l.suffix))
-  if (ownLayer) text = wrapLayerPage(text, ownLayer.css)
+  if (ownLayer) {
+    text = wrapLayerPage(text, ownLayer.css)
+    // Layer pages step through the layers of their chapter. At the ends the button leads to
+    // the previous/next chapter (taken from the unit note), so the reading order is unbroken.
+    const unitId = id.slice(0, -ownLayer.suffix.length)
+    const siblings = layersOf(unitId)
+    const at = siblings.findIndex((l) => l.suffix === ownLayer.suffix)
+    const unitFile = path.join(src, unitId + ".md")
+    const unitNav = fs.existsSync(unitFile) ? fs.readFileSync(unitFile, "utf8") : ""
+    const chapter = (label) => unitNav.match(new RegExp(`^(?:.*·\\s*)?${label} egység:\\s*(\\[\\[[^\\]]+\\]\\])`, "m"))?.[1]
+    const layerLink = (l) => `[[${unitId + l.suffix}|${l.label}]]`
+    const segments = []
+    if (at > 0) segments.push(`Előző réteg: ${layerLink(siblings[at - 1])}`)
+    else if (chapter("Előző")) segments.push(`Előző egység: ${chapter("Előző")}`)
+    if (at >= 0 && at < siblings.length - 1) segments.push(`Következő réteg: ${layerLink(siblings[at + 1])}`)
+    else if (chapter("Következő")) segments.push(`Következő egység: ${chapter("Következő")}`)
+    if (segments.length) text = text.trimEnd() + "\n\n" + segments.join(" · ") + "\n"
+  }
 
   text = stripDroppedLinks(text, dropped)
-  text = navCards(text)
+  text = navCards(relabel(text))
+  if (variant === "internal" && isCountable(id)) {
+    const title = fm.match(/^title:\s*"?(.*?)"?\s*$/m)?.[1] ?? id.split("/").pop()
+    progressPages[id] = { t: id.split("/")[0], n: title, w: wordCount(text) }
+  }
   fs.writeFileSync(to, text)
   written++
 }
+if (variant === "internal")
+  fs.writeFileSync(path.join(dest, "reading-progress.json"), JSON.stringify({ v: 1, pages: progressPages }))
 console.log(`prepare-content: ${variant} variant, ${written} notes, ${dropped.size} dropped -> ${dest}`)
