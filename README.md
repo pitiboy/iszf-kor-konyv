@@ -40,6 +40,25 @@ If the content is elsewhere: `CONTENT_DIR=/path/to/content npm run dev`.
 
 The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, because Quartz skips files listed in `.gitignore`. Never edit the text in this repo.
 
+## Read-aloud sample (experiment)
+
+Turns a content file into speech with [Piper](https://github.com/OHF-Voice/piper1-gpl), a neural TTS that runs on your own computer (Apple Silicon is fine, no GPU needed). The text never leaves the machine. It tries the three Hungarian voices (`anna`, `berta`, `imre`) so they can be compared.
+
+Once, in this repo (needs Python 3.9+; `brew install ffmpeg` is optional and gives MP3 instead of WAV):
+
+```bash
+npm run tts:setup    # Piper into ~/iszf-tts/venv
+```
+
+Then, for example a unit's whole explanation layer:
+
+```bash
+npm run tts:sample -- ../iszf-kor-konyv-tartalom/content/06-lenyek-szuletese/01-a-leny-tudatossaganak-teremtese-2-magyarazat.md
+open ~/iszf-tts/samples
+```
+
+Options: `--paragraph 3` (only that prose paragraph, from 1; default is the whole file), `--voice hu_HU-imre-medium` (one voice instead of all three), `--speed 1.0` (default 0.9, a little slower than Piper's own pace), `--out DIR`. The first run downloads each voice (about 60 MB) into `~/iszf-tts/voices`. The samples and the text that was read go to `~/iszf-tts/samples`, outside the repo: audio made from the text must not be committed either.
+
 ## Read-aloud player (experiment)
 
 Content pages get a floating player at the bottom of the screen, so the controls stay visible while reading: play/pause, previous/next sentence, repeat the current sentence, speed, and a voice picker when the browser has more than one Hungarian voice. It reads the page sentence by sentence with the browser's own speech synthesis (Web Speech API) and highlights the sentence being read; while it plays, clicking a sentence jumps there. Footnote markers, footnotes and the prev/next cards are skipped.
@@ -63,6 +82,7 @@ Preview: `npm run dev`, then open a unit's page.
 - `quartz/`, `quartz.ts`, `quartz.config.yaml`: Quartz v5 (MIT) and its configuration
 - `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
 - `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
+- `scripts/tts-sample.mjs`: local read-aloud sample with Piper (experiment)
 - `plugins/read-aloud/`: read-aloud player (local Quartz plugin)
 - `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too) – see [docs/BUILD-AND-DEPLOY.md](docs/BUILD-AND-DEPLOY.md)
 - `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
