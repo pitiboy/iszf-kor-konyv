@@ -88,11 +88,23 @@
     else CSS.highlights.delete("read-aloud")
   }
 
+  function playerClearance() {
+    const root = document.querySelector(".read-aloud:not([hidden])")
+    if (!root) return 40
+    return Math.max(40, window.innerHeight - root.getBoundingClientRect().top + 12)
+  }
+
+  function reserveSpace(root) {
+    const visible = Boolean(root && !root.hidden)
+    const space = visible ? Math.ceil(root.getBoundingClientRect().height + 20) : 0
+    document.documentElement.style.setProperty("--read-aloud-space", space ? `${space}px` : "0px")
+  }
+
   function scrollIntoViewIfNeeded() {
     const s = sentences[index]
     if (!s) return
     const r = s.range.getBoundingClientRect()
-    if (r.top < 80 || r.bottom > window.innerHeight - 40) {
+    if (r.top < 80 || r.bottom > window.innerHeight - playerClearance()) {
       window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: "smooth" })
     }
   }
@@ -159,6 +171,7 @@
     playing = false
     index = 0
     if (highlights) CSS.highlights.delete("read-aloud")
+    reserveSpace(null)
     if (!root || !article || !synth) return
     sentences = collect(article)
     if (!sentences.length) return
@@ -168,6 +181,7 @@
     rateSelect.value = String(rate)
     fillVoices(root)
     setUI(root)
+    reserveSpace(root)
 
     const onClick = (e) => {
       const action = e.target.closest("[data-action]")?.dataset.action
@@ -212,17 +226,24 @@
         speak(root)
       }
     }
-    const onVoices = () => fillVoices(root)
+    const onVoices = () => {
+      fillVoices(root)
+      reserveSpace(root)
+    }
+    const onResize = () => reserveSpace(root)
 
     root.addEventListener("click", onClick)
     root.addEventListener("change", onChange)
     article.addEventListener("click", onArticleClick)
     synth.addEventListener?.("voiceschanged", onVoices)
+    window.addEventListener("resize", onResize)
     window.addCleanup?.(() => {
       root.removeEventListener("click", onClick)
       root.removeEventListener("change", onChange)
       article.removeEventListener("click", onArticleClick)
       synth.removeEventListener?.("voiceschanged", onVoices)
+      window.removeEventListener("resize", onResize)
+      reserveSpace(null)
       stopSpeech()
       playing = false
     })

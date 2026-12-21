@@ -10,6 +10,7 @@ test("read-aloud plugin exports a component constructor with its script and styl
   assert.equal(typeof component, "function")
   assert.match(component.afterDOMLoaded, /speechSynthesis/)
   assert.match(component.css, /::highlight\(read-aloud\)/)
+  assert.match(component.css, /position:\s*fixed/)
   const vnode = component({})
   assert.equal(vnode.props.class, "read-aloud")
 })

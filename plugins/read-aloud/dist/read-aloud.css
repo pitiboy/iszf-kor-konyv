@@ -1,20 +1,38 @@
 .read-aloud {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
-  margin: 0.5rem 0 1rem;
-  padding: 0.35rem 0.5rem;
+  position: fixed;
+  left: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  margin: 0;
+  padding: 0.35rem 0.55rem;
   border: 1px solid var(--lightgray);
   border-radius: 999px;
-  width: fit-content;
-  max-width: 100%;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  background: var(--light);
+  box-shadow: 0 10px 28px rgba(31, 53, 80, 0.14);
   font-family: var(--bodyFont);
   font-size: 0.9rem;
   color: var(--darkgray);
 }
+:root[saved-theme="dark"] .read-aloud {
+  background: #18222e;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
 .read-aloud[hidden] {
   display: none;
+}
+html:has(.read-aloud:not([hidden])) {
+  scroll-padding-bottom: var(--read-aloud-space, 5.5rem);
+}
+body:has(.read-aloud:not([hidden])) .page {
+  padding-bottom: var(--read-aloud-space, 5.5rem);
 }
 .read-aloud .ra-btn {
   display: inline-flex;
@@ -77,6 +95,28 @@
 }
 .read-aloud.no-hu-voice .ra-status::after {
   content: " · nincs magyar hang a böngészőben";
+}
+@media (max-width: 800px) {
+  .read-aloud {
+    gap: 0.15rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.85rem;
+  }
+  .read-aloud .ra-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    font-size: 0.9rem;
+  }
+  .read-aloud select {
+    max-width: 4.5rem;
+    padding: 0.05rem 0.15rem;
+  }
+  .read-aloud .ra-status {
+    padding: 0 0.15rem;
+  }
+  .read-aloud.no-hu-voice .ra-status::after {
+    content: none;
+  }
 }
 ::highlight(read-aloud) {
   background-color: var(--textHighlight);

@@ -42,7 +42,7 @@ The prepared content goes to `/tmp/iszf-content-<variant>`, outside the repo, be
 
 ## Read-aloud player (experiment)
 
-Content pages get a small player under the title: play/pause, previous/next sentence, repeat the current sentence, speed, and a voice picker when the browser has more than one Hungarian voice. It reads the page sentence by sentence with the browser's own speech synthesis (Web Speech API) and highlights the sentence being read; while it plays, clicking a sentence jumps there. Footnote markers, footnotes and the prev/next cards are skipped.
+Content pages get a floating player at the bottom of the screen, so the controls stay visible while reading: play/pause, previous/next sentence, repeat the current sentence, speed, and a voice picker when the browser has more than one Hungarian voice. It reads the page sentence by sentence with the browser's own speech synthesis (Web Speech API) and highlights the sentence being read; while it plays, clicking a sentence jumps there. Footnote markers, footnotes and the prev/next cards are skipped.
 
 It is a local Quartz plugin in `plugins/read-aloud` (plain JS, no build step): `dist/index.js` is the component, `dist/read-aloud.client.js` the browser part, `dist/read-aloud.css` the styles. The voice depends on the reader's device: Edge's "Natural" voices (Noémi, Tamás) and Apple's Hungarian voices sound best; the player prefers a natural voice when there is one.
 

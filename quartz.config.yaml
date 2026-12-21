@@ -167,6 +167,7 @@ plugins:
       position: beforeBody
       priority: 20
   # Read-aloud player (browser speech synthesis), a local plugin: plugins/read-aloud.
+  # The controls sit in a floating bar at the bottom of the viewport.
   - source: ./plugins/read-aloud
     enabled: true
     layout:
