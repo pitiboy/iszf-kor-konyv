@@ -20,6 +20,9 @@
 
   const STORE_KEY = "iszf-reading-progress:v1" // reading-progress-core.ts STORAGE_KEY
   const DOUBLE_TAP_MS = 300 // two taps closer than this are a double tap
+  const SWIPE_MIN = 60 // px sideways for a swipe...
+  const SWIPE_EDGE = 24 // ...not starting this close to the screen's edge (the browser's back gesture)
+  const OWN_SWIPE = "pre, table, .katex-display, .table-container" // these scroll sideways themselves
 
   let sentences = [] // { text, block, range }
   let index = 0
@@ -397,8 +400,9 @@
     }
     // While reading, a click in the text (not on a link) jumps to that sentence.
     // Touch, while playing: a double tap on the left / right of the text goes to the previous /
-    // next sentence (like a video player); the middle does nothing. A single tap still jumps to the
-    // tapped sentence, but only after DOUBLE_TAP_MS, so that a second tap can make it a double one.
+    // next sentence (like a video player); the middle does nothing. A swipe left goes to the next
+    // sentence, a swipe right to the previous one (like turning a page). A single tap still jumps to
+    // the tapped sentence, but only after DOUBLE_TAP_MS, so that a second tap can make it a double.
     let touchStart = null
     let lastTap = null
     let pendingJump = 0
@@ -412,7 +416,20 @@
       const t = e.changedTouches?.[0]
       if (!playing || !start || !t || e.target?.closest?.("a, button, input, select, .read-aloud")) return
       const now = Date.now()
-      if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 12 || now - start.at > 400) {
+      const dx = t.clientX - start.x
+      const dy = t.clientY - start.y
+      const w = window.innerWidth
+      const sideways = Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > 2 * Math.abs(dy) && now - start.at < 700
+      const fromEdge = start.x < SWIPE_EDGE || start.x > w - SWIPE_EDGE
+      if (sideways && !fromEdge && !e.target?.closest?.(OWN_SWIPE)) {
+        lastTap = null
+        window.clearTimeout(pendingJump)
+        const side = dx < 0 ? "next" : "prev"
+        act(side)
+        flash(side)
+        return
+      }
+      if (Math.hypot(dx, dy) > 12 || now - start.at > 400) {
         lastTap = null // a scroll, a swipe or a long press: not a tap
         return
       }
@@ -421,7 +438,6 @@
         lastTap = null
         window.clearTimeout(pendingJump)
         e.preventDefault() // no zoom, no second click
-        const w = window.innerWidth
         const side = t.clientX < w * 0.4 ? "prev" : t.clientX > w * 0.6 ? "next" : ""
         if (side) {
           act(side)

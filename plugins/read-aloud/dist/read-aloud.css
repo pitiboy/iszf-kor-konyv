@@ -153,6 +153,11 @@ body:has(.read-aloud:not([hidden])) .page {
   font-size: 1.15rem;
   color: var(--dark);
 }
+.read-aloud dialog.ra-keys h3 {
+  margin: 1.1rem 0 0.4rem;
+  font-size: 0.95rem;
+  color: var(--dark);
+}
 .read-aloud dialog.ra-keys table {
   width: 100%;
   border-collapse: collapse;

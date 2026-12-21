@@ -24,6 +24,15 @@ const SHORTCUTS = [
   [["Esc"], "Ablak bezárása"],
 ]
 
+// Touch gestures, while playing (read-aloud.client.js).
+const GESTURES = [
+  ["Húzás balra", "Következő mondat"],
+  ["Húzás jobbra", "Előző mondat"],
+  ["Dupla koppintás jobb oldalt", "Következő mondat"],
+  ["Dupla koppintás bal oldalt", "Előző mondat"],
+  ["Koppintás egy mondatra", "Ugrás arra a mondatra"],
+]
+
 const keys = (list) =>
   list.length === 2 ? [h("kbd", null, list[0]), " – ", h("kbd", null, list[1])] : h("kbd", null, list[0])
 
@@ -36,6 +45,12 @@ const help = () =>
       "table",
       null,
       h("tbody", null, ...SHORTCUTS.map(([k, label]) => h("tr", null, h("td", null, label), h("td", null, keys(k))))),
+    ),
+    h("h3", null, "Érintőképernyőn, lejátszás közben"),
+    h(
+      "table",
+      null,
+      h("tbody", null, ...GESTURES.map(([gesture, label]) => h("tr", null, h("td", null, label), h("td", null, gesture)))),
     ),
     h("form", { method: "dialog" }, h("button", { type: "submit", class: "ra-keys-close" }, "Bezárás")),
   )

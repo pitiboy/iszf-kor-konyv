@@ -246,6 +246,18 @@ function browser() {
       if (!end.defaultPrevented) api.clickArticle(on) // the browser's click after a tap
       return end.defaultPrevented
     },
+    /** A finger swipe on the article from x by dx (and dy) px; `inside`: on an element matching that. */
+    swipe(x, dx, { dy = 0, y = 300, inside = "" } = {}) {
+      const start = new Event("touchstart")
+      Object.defineProperty(start, "touches", { value: [{ clientX: x, clientY: y }] })
+      article.dispatchEvent(start)
+      const end = new Event("touchend", { cancelable: true })
+      Object.defineProperties(end, {
+        changedTouches: { value: [{ clientX: x + dx, clientY: y + dy }] },
+        target: { value: { closest: (sel) => (inside && sel.includes(inside) ? {} : null) } },
+      })
+      article.dispatchEvent(end)
+    },
     /** A click on the article, on the paragraph of sentence n (1-based), or on nothing. */
     clickArticle(n = 0) {
       const block = n ? article.querySelectorAll()[n - 1] : null
@@ -602,4 +614,34 @@ test("a mouse click while playing still jumps at once", () => {
   b.press("toggle")
   b.clickArticle(5)
   assert.equal(b.playingText(), "a/one mondat 5.")
+})
+
+// ---- touch: swipe left / right --------------------------------------------------------------
+
+test("touch: while playing, a swipe left goes to the next sentence, right to the previous", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.swipe(300, -120)
+  b.swipe(300, -120)
+  assert.equal(b.playingText(), "a/one mondat 3.")
+  b.swipe(100, 150, { dy: 30 })
+  assert.equal(b.playingText(), "a/one mondat 2.")
+  assert.deepEqual(b.flashes, ["ra-flash ra-flash-next", "ra-flash ra-flash-next", "ra-flash ra-flash-prev"])
+})
+
+test("touch: no step for a scroll, a short move, an edge swipe, a table, or a paused player", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.swipe(300, -120) // paused: nothing
+  assert.equal(b.synth.current, null)
+  b.press("toggle")
+  b.swipe(200, -70, { dy: 200 }) // mostly vertical: a scroll
+  b.swipe(200, -40) // too short
+  b.swipe(390, -150) // from the right edge: the browser's gesture
+  b.swipe(10, 150) // from the left edge: the browser's back gesture
+  b.swipe(300, -150, { inside: "pre" }) // a code block scrolls sideways itself
+  b.swipe(300, -150, { inside: "table" })
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  assert.equal(b.flashes.length, 0)
 })
