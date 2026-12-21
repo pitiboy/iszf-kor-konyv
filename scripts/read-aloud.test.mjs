@@ -129,6 +129,7 @@ function browser() {
   }
 
   const document = Object.assign(doc, {
+    visibilityState: "visible",
     body,
     documentElement: {
       style: { setProperty() {} },
@@ -150,7 +151,29 @@ function browser() {
       isPointInRange: () => false,
     }),
   })
+  // Screen Wake Lock: `held` is how many locks are held right now
+  const wake = { held: 0, requests: 0, refuse: false }
+  const navigator = {
+    wakeLock: {
+      request() {
+        wake.requests++
+        if (wake.refuse) return Promise.reject(new Error("NotAllowedError"))
+        wake.held++
+        const lock = {
+          released: false,
+          release() {
+            if (!this.released) wake.held--
+            this.released = true
+            return Promise.resolve()
+          },
+        }
+        wake.last = lock
+        return Promise.resolve(lock)
+      },
+    },
+  }
   const window = Object.assign(win, {
+    navigator,
     speechSynthesis: synth,
     localStorage,
     innerHeight: 800,
@@ -228,6 +251,17 @@ function browser() {
     rate: () => localStorage.getItem("read-aloud-rate"),
     flashes,
     htmlClasses,
+    wake,
+    document,
+    /** The browser hides the page (it drops a wake lock then) or shows it again. */
+    setVisible(visible) {
+      document.visibilityState = visible ? "visible" : "hidden"
+      if (!visible && wake.last && !wake.last.released) {
+        wake.last.released = true // dropped by the browser, not by the player
+        wake.held--
+      }
+      document.dispatchEvent(new Event("visibilitychange"))
+    },
     /**
      * A finger tap on the article at x (the screen is 400 wide), on the paragraph of sentence `on`
      * (1-based) if given; returns whether the player took it (no click follows then).
@@ -644,4 +678,68 @@ test("touch: no step for a scroll, a short move, an edge swipe, a table, or a pa
   b.swipe(300, -150, { inside: "table" })
   assert.equal(b.playingText(), "a/one mondat 1.")
   assert.equal(b.flashes.length, 0)
+})
+
+// ---- screen wake lock -----------------------------------------------------------------------
+
+const settle = () => new Promise((r) => setTimeout(r, 0))
+
+test("wake lock: held while speaking, released on pause, at the end and on leaving the page", async () => {
+  const b = browser()
+  b.nav("a/one", 2)
+  await settle()
+  assert.equal(b.wake.held, 0, "not before playing")
+  b.press("toggle")
+  await settle()
+  assert.equal(b.wake.held, 1)
+  b.finish() // the next sentence: still the same one lock
+  await settle()
+  assert.equal(b.wake.held, 1)
+  assert.equal(b.wake.requests, 1)
+  b.press("toggle") // pause
+  await settle()
+  assert.equal(b.wake.held, 0)
+  b.press("toggle") // play
+  await settle()
+  assert.equal(b.wake.held, 1)
+  b.finish() // the last sentence ends: the page is done
+  await settle()
+  assert.equal(b.synth.current, null)
+  assert.equal(b.wake.held, 0)
+  b.press("toggle")
+  await settle()
+  b.nav("b/two", 3) // SPA nav while playing
+  await settle()
+  assert.equal(b.wake.held, 0)
+})
+
+test("wake lock: asked for again when the page comes back while playing", async () => {
+  const b = browser()
+  b.nav("a/one", 5)
+  b.press("toggle")
+  await settle()
+  b.setVisible(false)
+  assert.equal(b.wake.held, 0)
+  b.setVisible(true)
+  await settle()
+  assert.equal(b.wake.held, 1)
+  b.press("toggle")
+  b.setVisible(false)
+  b.setVisible(true) // paused: no lock
+  await settle()
+  assert.equal(b.wake.held, 0)
+})
+
+test("wake lock: a pause during the pending request leaves no lock; a refusal is harmless", async () => {
+  const b = browser()
+  b.nav("a/one", 5)
+  b.press("toggle")
+  b.press("toggle") // paused before the request resolved
+  await settle()
+  assert.equal(b.wake.held, 0)
+  b.wake.refuse = true
+  b.press("toggle")
+  await settle()
+  assert.equal(b.playingText(), "a/one mondat 1.", "still reads")
+  assert.equal(b.wake.held, 0)
 })

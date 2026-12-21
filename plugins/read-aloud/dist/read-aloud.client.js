@@ -145,7 +145,39 @@
     )
   }
 
+  // Keep the screen on while speaking: on a phone a locked screen stops the speech too. Asked for
+  // on every state change (setUI); the browser drops the lock when the page is hidden, so it is
+  // asked for again when the page comes back while still playing. Unsupported or refused (low
+  // battery, not https): the player works as before, the screen may just sleep.
+  let wakeLock = null
+  let wakePending = false
+  function keepAwake(on) {
+    const api = window.navigator?.wakeLock
+    if (!api) return
+    if (!on) {
+      const lock = wakeLock
+      wakeLock = null
+      lock?.release?.().catch?.(() => {})
+      return
+    }
+    if (wakePending || (wakeLock && !wakeLock.released) || document.visibilityState === "hidden") return
+    wakePending = true
+    Promise.resolve()
+      .then(() => api.request("screen"))
+      .then(
+        (lock) => {
+          wakePending = false
+          if (playing) wakeLock = lock
+          else lock.release?.().catch?.(() => {}) // paused while the request was pending
+        },
+        () => {
+          wakePending = false
+        },
+      )
+  }
+
   function setUI(root) {
+    keepAwake(playing)
     const toggle = root.querySelector(".ra-toggle")
     const startAt = sentences.length ? index : 0
     let label = "Felolvasás indítása"
@@ -302,6 +334,7 @@
     stopActivityPulse()
     stopSpeech()
     playing = false
+    keepAwake(false)
     startedThisVisit = false
     index = 0 // nothing carries over from the previous page
     if (highlights) CSS.highlights.delete("read-aloud")
@@ -494,6 +527,10 @@
     window.addEventListener("iszf:reading-progress-reset", onProgressReset, opts)
     document.addEventListener("keydown", onKey, opts)
     helpDialog?.addEventListener("click", onHelpClick, opts)
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && playing) keepAwake(true)
+    }
+    document.addEventListener("visibilitychange", onVisible, opts)
     window.addCleanup?.(() => {
       setupAbort?.abort()
       if (helpDialog?.open) helpDialog.close()
@@ -503,6 +540,7 @@
       reserveSpace(null)
       stopSpeech()
       playing = false
+      keepAwake(false)
       startedThisVisit = false
     })
   }
@@ -510,6 +548,7 @@
   document.addEventListener("nav", setup)
   window.addEventListener("pagehide", () => {
     stopActivityPulse()
+    keepAwake(false)
     synth?.cancel()
   })
 })()
