@@ -6,6 +6,7 @@ import {
   Store,
   acceptAloud,
   formatDuration,
+  readProgress,
   newRecord,
   parseManifest,
   parseStore,
@@ -227,7 +228,10 @@ async function init(ev?: CustomEventMap["nav"]) {
     }
   }
 
+  /** Where the reader is now (percent of the text on screen): the top bar. */
   let depth = rec?.maxScroll ?? 0
+  /** The deepest point that has been on screen this visit; counts as read as time allows. */
+  let visible = 0
   function render() {
     const book$ = summarize(store, manifest!)
     book.replaceChildren(
@@ -323,6 +327,18 @@ async function init(ev?: CustomEventMap["nav"]) {
   }
   cleanups.push(() => clearTimeout(settleTimer))
 
+  // The page's depth follows what has been on screen, at reading pace (readProgress).
+  function grow() {
+    if (!rec) return
+    const next = readProgress(rec.maxScroll, visible, rec.activeMs, words)
+    if (next <= rec.maxScroll) return
+    const before = statusOf(rec, words)
+    rec.maxScroll = next
+    rec.updatedAt = Date.now()
+    dirty = true
+    if (statusOf(rec, words) !== before) save()
+  }
+
   function update() {
     if (!info || !rec) return
     if (!settled) {
@@ -330,13 +346,8 @@ async function init(ev?: CustomEventMap["nav"]) {
       return
     }
     depth = measure()
-    if (depth > rec.maxScroll) {
-      const before = statusOf(rec, words)
-      rec.maxScroll = depth
-      rec.updatedAt = Date.now()
-      dirty = true
-      if (statusOf(rec, words) !== before) save()
-    }
+    visible = Math.max(visible, depth)
+    grow()
     const doc = document.documentElement
     rec.pos = doc.scrollHeight ? Math.round((window.scrollY / doc.scrollHeight) * 1e4) / 1e4 : 0
     render()
@@ -391,6 +402,8 @@ async function init(ev?: CustomEventMap["nav"]) {
       rec.activeMs += TICK_MS
       rec.updatedAt = Date.now()
       dirty = true
+      // more time spent: more of what is already on screen counts as read
+      if (settled) grow()
       if (statusOf(rec, words) !== before || ++ticks % SAVE_EVERY_TICKS === 0) save()
       render()
     }, TICK_MS)
@@ -432,6 +445,7 @@ async function init(ev?: CustomEventMap["nav"]) {
       rec = newRecord(Date.now())
       store.pages[slug] = rec
       depth = 0
+      visible = 0
       dirty = true
       save()
       // Pressed at the end of the text, where depth is 100%, measuring there would undo the reset

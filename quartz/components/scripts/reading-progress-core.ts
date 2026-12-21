@@ -9,6 +9,12 @@ export const DONE_DEPTH = 90
 export const TIME_SHARE = 0.3
 const WORDS_PER_MINUTE = 200
 const MIN_READ_MS = 8000
+/**
+ * How much faster than the estimated pace (WORDS_PER_MINUTE) a reader may get through a page and
+ * still have it count. The depth reached is capped by the time spent: text that has only been on
+ * screen (a short page that fits it, a fast scroll to the end) is not read yet.
+ */
+export const MAX_PACE = 2
 /** No scroll, key or pointer activity for this long: the reader is not counted as reading. */
 export const IDLE_MS = 30_000
 
@@ -64,6 +70,29 @@ export function newRecord(now: number): PageRecord {
 export function minReadMs(words: number): number {
   const readingMs = (Math.max(words, 0) / WORDS_PER_MINUTE) * 60_000
   return Math.max(MIN_READ_MS, Math.round(readingMs * TIME_SHARE))
+}
+
+/** Estimated time to read the whole page at WORDS_PER_MINUTE, never under MIN_READ_MS. */
+export function fullReadMs(words: number): number {
+  return Math.max(MIN_READ_MS, Math.round((Math.max(words, 0) / WORDS_PER_MINUTE) * 60_000))
+}
+
+/** The deepest point (percent) the time spent so far allows: reading at up to MAX_PACE. */
+export function depthCap(activeMs: number, words: number): number {
+  return clamp(Math.floor(((Math.max(activeMs, 0) * MAX_PACE) / fullReadMs(words)) * 100), 0, 100)
+}
+
+/**
+ * The page's new depth: the deepest point that has been on screen, but no deeper than the time
+ * spent allows (depthCap). Never goes back.
+ */
+export function readProgress(
+  maxScroll: number,
+  visible: number,
+  activeMs: number,
+  words: number,
+): number {
+  return Math.max(maxScroll, Math.min(visible, depthCap(activeMs, words)))
 }
 
 export function statusOf(rec: PageRecord | undefined, words: number): Status {

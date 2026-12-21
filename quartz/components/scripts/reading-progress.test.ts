@@ -10,6 +10,9 @@ import {
   parseStore,
   readDepth,
   acceptAloud,
+  depthCap,
+  fullReadMs,
+  readProgress,
   resumeTarget,
   statusOf,
   summarize,
@@ -86,6 +89,34 @@ test("parseStore keeps good data, clamps bad fields and survives garbage", () =>
   assert.equal(s.pages["a/one"].aloud, 5)
   assert.equal(s.pages["a/two"].aloud, undefined)
   assert.equal(s.pages.x, undefined)
+})
+
+describe("readProgress: depth at reading pace", () => {
+  // a 400-word page: 2 minutes at 200 words/min; at MAX_PACE 2 it can be read in 1 minute
+  const words = 400
+  test("fullReadMs and depthCap", () => {
+    assert.equal(fullReadMs(400), 120_000)
+    assert.equal(fullReadMs(0), 8000)
+    assert.equal(depthCap(0, words), 0)
+    assert.equal(depthCap(30_000, words), 50)
+    assert.equal(depthCap(60_000, words), 100)
+    assert.equal(depthCap(600_000, words), 100)
+  })
+  test("a short page that fits the screen starts at 0, not at what is visible", () => {
+    assert.equal(readProgress(0, 91, 0, words), 0)
+    assert.equal(readProgress(0, 91, 1000, words), 1)
+    assert.equal(readProgress(0, 91, 30_000, words), 50)
+    assert.equal(readProgress(50, 91, 60_000, words), 91)
+  })
+  test("a fast scroll to the end of a long page does not make it read", () => {
+    const long = 2200 // 11 minutes
+    assert.equal(readProgress(9, 100, 5000, long), 9)
+    assert.equal(readProgress(9, 100, 66_000, long), 20)
+  })
+  test("never deeper than what has been on screen, and never goes back", () => {
+    assert.equal(readProgress(0, 30, 600_000, words), 30)
+    assert.equal(readProgress(70, 30, 0, words), 70)
+  })
 })
 
 describe("acceptAloud", () => {
