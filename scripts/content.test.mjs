@@ -114,3 +114,22 @@ test("reading-progress.json: internal variant only, countable pages with topic, 
   execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, "public"])
   assert.ok(!fs.existsSync(path.join(out, "reading-progress.json")))
 })
+
+test("glossary: every unit in Hungarian alphabetical order, no ontology link in public", () => {
+  const src = fixture()
+  const w = (rel, s) => { fs.mkdirSync(path.dirname(path.join(src, rel)), { recursive: true }); fs.writeFileSync(path.join(src, rel), s) }
+  for (const [file, title] of [["t/cs", "Csend"], ["t/az", "Az Árnyék"], ["t/c", "Cél"]]) {
+    w(`${file}.md`, `---\ntitle: "${title}"\ntopic: "Téma"\ntags:\n  - unit\n---\n\n# ${title}\n`)
+    w(`${file}-2-magyarazat.md`, `---\ntitle: "${title} – Magyarázat"\n---\n\n# ${title}\n\nSzöveg.\n\n---\nEgység: [[${file}|${title}]]\n`)
+  }
+  for (const variant of ["internal", "public"]) {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "iszf-out-"))
+    execFileSync("node", [path.join(here, "prepare-content.mjs"), src, out, variant])
+    const page = fs.readFileSync(path.join(out, "szoszedet.md"), "utf8")
+    assert.deepEqual(page.match(/^## .+$/gm), ["## A", "## C", "## Cs", "## E"])
+    assert.deepEqual([...page.matchAll(/^- \[\[[^|]+\|([^\]]+)\]\]/gm)].map((m) => m[1]), ["Az Árnyék", "Cél", "Csend", "Egység"])
+    assert.match(page, /\[\[t\/index\|Téma\]\]/)
+    if (variant === "public") assert.doesNotMatch(page, /Tömör ontológia/)
+    else assert.match(page, /\[\[t\/e#Tömör ontológia\|Tömör ontológia\]\]/)
+  }
+})

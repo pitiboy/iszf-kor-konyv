@@ -13,8 +13,12 @@
 // topic folder, title, word count) that the reading-progress script needs (#40). The public
 // variant gets no such file, which switches the feature off there.
 //
-// Strings in LAYERS[].label, SEE_ALSO, RELABEL and UNITS_HEADING are reader-facing and stay
-// Hungarian.
+// Both variants also get a generated glossary page (GLOSSARY_FILE): every unit (the concepts the
+// book explains) in Hungarian alphabetical order, grouped by initial, with its topic and layers.
+// As a root-level note it is listed at the bottom of the explorer ("Tartalom"), below the topics.
+//
+// Strings in LAYERS[].label, SEE_ALSO, RELABEL, UNITS_HEADING and GLOSSARY are reader-facing and
+// stay Hungarian.
 import fs from "node:fs"
 import path from "node:path"
 
@@ -199,6 +203,59 @@ function topicUnits(text, isUnit, layersOf) {
   return [...lines.slice(0, start), block, ...lines.slice(last + 1)].join("\n")
 }
 
+// Glossary page, generated in both variants.
+const GLOSSARY_FILE = "szoszedet.md"
+const GLOSSARY = {
+  title: "Szószedet",
+  intro: "A könyvben magyarázott fogalmak betűrendben. Mindegyik a saját fejezetéhez vezet; alatta a téma és a rétegek.",
+}
+// Hungarian initials: accented vowels share a group with their base letter (except ö/ő and ü/ű,
+// which are letters of their own), and the double letters are initials of their own.
+const HU_DIGRAPHS = ["dzs", "cs", "dz", "gy", "ly", "ny", "sz", "ty", "zs"]
+const HU_BASE = { á: "a", é: "e", í: "i", ó: "o", ő: "ö", ú: "u", ű: "ü" }
+const collator = new Intl.Collator("hu", { sensitivity: "base" })
+// Sort and group by the first meaningful word: a leading article ("A", "Az") is skipped.
+const glossaryKey = (title) => title.replace(/^(?:az?)\s+/i, "").replace(/^[^\p{L}\p{N}]+/u, "")
+function huInitial(word) {
+  const w = word.toLowerCase()
+  const d = HU_DIGRAPHS.find((g) => w.startsWith(g))
+  const s = d ?? (HU_BASE[w[0]] ?? w[0])
+  return s[0].toUpperCase() + s.slice(1)
+}
+
+function glossaryPage(units) {
+  const sorted = [...units].sort((a, b) => collator.compare(glossaryKey(a.title), glossaryKey(b.title)))
+  const groups = new Map()
+  for (const u of sorted) {
+    const letter = huInitial(glossaryKey(u.title))
+    if (!groups.has(letter)) groups.set(letter, [])
+    groups.get(letter).push(u)
+  }
+  const out = [`---\ntitle: "${GLOSSARY.title}"\n---`, "", GLOSSARY.intro, ""]
+  out.push(
+    `<nav class="glossary-letters">${[...groups.keys()]
+      .map((l) => `<a href="#${l.toLowerCase()}">${l}</a>`)
+      .join(" ")}</nav>`,
+    "",
+    `<div class="glossary">`,
+    "",
+  )
+  for (const [letter, list] of groups) {
+    out.push(`## ${letter}`, "")
+    for (const u of list) {
+      out.push(`- [[${u.id}|${u.title}]]`)
+      const topic = u.topic && u.topicId ? `[[${u.topicId}|${u.topic}]]` : u.topic
+      const layers = u.layers.map(
+        (l) => `<span class="topic-layer layer-${l.css}">[[${u.id}#${l.label}|${l.label}]]</span>`,
+      )
+      out.push(`  <span class="glossary-meta">${[topic, ...layers].filter(Boolean).join(" ")}</span>`)
+    }
+    out.push("")
+  }
+  out.push("</div>", "")
+  return out.join("\n")
+}
+
 // Folder indexes that list their own pages: the folder page's automatic listing is hidden.
 const OWN_LISTING = `<span class="own-listing"></span>`
 
@@ -222,6 +279,11 @@ const wordCount = (md) =>
     .replace(/\[\[[^\]|]*\|([^\]]*)\]\]/g, "$1")
     .match(/[\p{L}\p{N}]+/gu) ?? []).length
 const progressPages = {}
+const glossaryUnits = []
+if (files.includes(GLOSSARY_FILE)) {
+  console.error(`prepare-content: ${GLOSSARY_FILE} is generated; the content must not have one`)
+  process.exit(1)
+}
 
 fs.rmSync(dest, { recursive: true, force: true })
 let written = 0
@@ -268,6 +330,17 @@ for (const rel of files) {
   }
 
   const layersOf = (unit) => LAYERS.filter((l) => notes.has(unit + l.suffix) && !dropped.has(unit + l.suffix))
+  if (/\n\s*-\s*unit\s*\n/.test(fm) && layersOf(id).length) {
+    const field = (k) => fm.match(new RegExp(`^${k}:\\s*"?(.*?)"?\\s*$`, "m"))?.[1]
+    const topicId = id.split("/")[0] + "/index"
+    glossaryUnits.push({
+      id,
+      title: field("title") ?? id.split("/").pop(),
+      topic: field("topic") ?? "",
+      topicId: notes.has(topicId) ? topicId : null,
+      layers: layersOf(id),
+    })
+  }
   if (/\n\s*-\s*topic\s*\n/.test(fm))
     text = topicUnits(text, (t) => notes.has(t) && layersOf(t).length > 0, layersOf)
   if (prevTopic[id] && notes.has(prevTopic[id])) {
@@ -303,6 +376,10 @@ for (const rel of files) {
     progressPages[id] = { t: id.split("/")[0], n: title, w: wordCount(text) }
   }
   fs.writeFileSync(to, text)
+  written++
+}
+if (glossaryUnits.length) {
+  fs.writeFileSync(path.join(dest, GLOSSARY_FILE), glossaryPage(glossaryUnits))
   written++
 }
 if (variant === "internal")
