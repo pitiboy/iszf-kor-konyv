@@ -50,6 +50,8 @@ Where play starts: every page visit, SPA navigation included, starts at sentence
 
 Keyboard shortcuts (the player's "?" button or the `?` key lists them): `p` play/pause, `←`/`→` previous/next sentence, `r` repeat, `0` the start of the text, `1`–`9` 10–90% of the text, `<`/`>` slower/faster. They are ignored with Ctrl/Cmd/Alt (browser zoom and tab switching keep working) and while typing.
 
+On touch screens, while it plays, a double tap on the left / right of the text goes to the previous / next sentence (a short ⏮ / ⏭ shows where); the middle does nothing. A single tap on a sentence still jumps there, a moment later, so that a double tap can cancel it. While playing, the text has `touch-action: manipulation`, so a double tap does not zoom (pinch still does).
+
 It is a local Quartz plugin in `plugins/read-aloud` (plain JS, no build step): `dist/index.js` is the component, `dist/read-aloud.client.js` the browser part, `dist/read-aloud.css` the styles. The voice depends on the reader's device: Edge's "Natural" voices (Noémi, Tamás) and Apple's Hungarian voices sound best; the player prefers a natural voice when there is one.
 
 Preview: `npm run dev`, then open a unit's page.

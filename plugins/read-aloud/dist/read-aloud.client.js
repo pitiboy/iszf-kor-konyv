@@ -19,6 +19,7 @@
   const highlights = typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined"
 
   const STORE_KEY = "iszf-reading-progress:v1" // reading-progress-core.ts STORAGE_KEY
+  const DOUBLE_TAP_MS = 300 // two taps closer than this are a double tap
 
   let sentences = [] // { text, block, range }
   let index = 0
@@ -151,6 +152,8 @@
     toggle.setAttribute("aria-label", label)
     toggle.title = label
     root.classList.toggle("is-playing", playing)
+    // while playing, a double tap on the text steps a sentence: the browser must not zoom on it
+    document.documentElement.classList.toggle("ra-playing", playing)
     const status = root.querySelector(".ra-status")
     status.textContent = sentences.length
       ? `${Math.min(startAt + 1, sentences.length)} / ${sentences.length}`
@@ -162,6 +165,17 @@
     const s = sentences[index]
     if (s) CSS.highlights.set("read-aloud", new Highlight(s.range))
     else CSS.highlights.delete("read-aloud")
+  }
+
+  // A short ⏮ / ⏭ on that side of the screen, for a double tap.
+  function flash(side) {
+    const el = document.createElement("div")
+    el.className = `ra-flash ra-flash-${side}`
+    el.setAttribute("aria-hidden", "true")
+    el.textContent = side === "prev" ? "⏮" : "⏭"
+    document.body.append(el)
+    window.setTimeout(() => el.remove(), 650)
+    window.navigator?.vibrate?.(12)
   }
 
   function playerClearance() {
@@ -382,6 +396,47 @@
       if (playing) speak(root)
     }
     // While reading, a click in the text (not on a link) jumps to that sentence.
+    // Touch, while playing: a double tap on the left / right of the text goes to the previous /
+    // next sentence (like a video player); the middle does nothing. A single tap still jumps to the
+    // tapped sentence, but only after DOUBLE_TAP_MS, so that a second tap can make it a double one.
+    let touchStart = null
+    let lastTap = null
+    let pendingJump = 0
+    const onTouchStart = (e) => {
+      const t = e.touches?.length === 1 ? e.touches[0] : null
+      touchStart = t ? { x: t.clientX, y: t.clientY, at: Date.now() } : null
+    }
+    const onTouchEnd = (e) => {
+      const start = touchStart
+      touchStart = null
+      const t = e.changedTouches?.[0]
+      if (!playing || !start || !t || e.target?.closest?.("a, button, input, select, .read-aloud")) return
+      const now = Date.now()
+      if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 12 || now - start.at > 400) {
+        lastTap = null // a scroll, a swipe or a long press: not a tap
+        return
+      }
+      const prev = lastTap
+      if (prev && now - prev.at < DOUBLE_TAP_MS && Math.hypot(t.clientX - prev.x, t.clientY - prev.y) < 48) {
+        lastTap = null
+        window.clearTimeout(pendingJump)
+        e.preventDefault() // no zoom, no second click
+        const w = window.innerWidth
+        const side = t.clientX < w * 0.4 ? "prev" : t.clientX > w * 0.6 ? "next" : ""
+        if (side) {
+          act(side)
+          flash(side)
+        }
+        return
+      }
+      lastTap = { x: t.clientX, y: t.clientY, at: now }
+    }
+    const jumpTo = (found) => {
+      if (!playing || found < 0) return
+      index = found
+      startedThisVisit = true
+      speak(root)
+    }
     const onArticleClick = (e) => {
       if (!playing || e.target.closest("a, button, input, select, .read-aloud")) return
       const block = e.target.closest(BLOCKS)
@@ -389,11 +444,11 @@
       let found = -1
       if (at) found = sentences.findIndex((s) => s.range.isPointInRange(at.startContainer, at.startOffset))
       if (found < 0 && block) found = sentences.findIndex((s) => s.block === block)
-      if (found >= 0) {
-        index = found
-        startedThisVisit = true
-        speak(root)
-      }
+      // a tap may be the first half of a double tap: wait to see
+      const fromTap = lastTap && Date.now() - lastTap.at < DOUBLE_TAP_MS
+      window.clearTimeout(pendingJump)
+      if (fromTap) pendingJump = window.setTimeout(() => jumpTo(found), DOUBLE_TAP_MS)
+      else jumpTo(found)
     }
     const onVoices = () => {
       fillVoices(root)
@@ -416,6 +471,8 @@
     root.addEventListener("click", onClick, opts)
     root.addEventListener("change", onChange, opts)
     article.addEventListener("click", onArticleClick, opts)
+    article.addEventListener("touchstart", onTouchStart, signal ? { signal, passive: true } : { passive: true })
+    article.addEventListener("touchend", onTouchEnd, signal ? { signal, passive: false } : { passive: false })
     synth.addEventListener?.("voiceschanged", onVoices, opts)
     window.addEventListener("resize", onResize, opts)
     window.addEventListener("iszf:reading-progress-reset", onProgressReset, opts)
@@ -424,6 +481,8 @@
     window.addCleanup?.(() => {
       setupAbort?.abort()
       if (helpDialog?.open) helpDialog.close()
+      window.clearTimeout(pendingJump)
+      document.documentElement.classList.remove("ra-playing")
       stopActivityPulse()
       reserveSpace(null)
       stopSpeech()

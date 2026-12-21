@@ -190,3 +190,44 @@ body:has(.read-aloud:not([hidden])) .page {
   color: var(--darkgray);
   cursor: pointer;
 }
+/* while playing, a double tap on the text steps a sentence: no double-tap zoom (pinch still works) */
+html.ra-playing article {
+  touch-action: manipulation;
+}
+.ra-flash {
+  position: fixed;
+  top: 40%;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: rgba(10, 16, 24, 0.55);
+  color: #fff;
+  font-size: 1.8rem;
+  pointer-events: none;
+  animation: ra-flash 650ms ease-out forwards;
+}
+.ra-flash-prev {
+  left: 12%;
+}
+.ra-flash-next {
+  right: 12%;
+}
+@keyframes ra-flash {
+  from {
+    opacity: 1;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra-flash {
+    animation-duration: 1ms;
+    animation-delay: 500ms;
+  }
+}

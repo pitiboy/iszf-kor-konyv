@@ -121,11 +121,23 @@ function browser() {
       })[sel] ?? null,
   })
   let article = null
-  const body = { dataset: { slug: "" } }
+  const flashes = []
+  const htmlClasses = new Set()
+  const body = {
+    dataset: { slug: "" },
+    append: (el) => flashes.push(el.className),
+  }
 
   const document = Object.assign(doc, {
     body,
-    documentElement: { style: { setProperty() {} } },
+    documentElement: {
+      style: { setProperty() {} },
+      classList: {
+        toggle: (c, on) => (on ? htmlClasses.add(c) : htmlClasses.delete(c)),
+        remove: (c) => htmlClasses.delete(c),
+      },
+    },
+    createElement: () => fakeElement({ className: "", textContent: "", remove() {} }),
     querySelector: (sel) => (sel === "article" ? article : sel.startsWith(".read-aloud") ? root : null),
     createTreeWalker: (block) => {
       let i = -1
@@ -142,6 +154,9 @@ function browser() {
     speechSynthesis: synth,
     localStorage,
     innerHeight: 800,
+    innerWidth: 400,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (id) => clearTimeout(id),
     scrollBy() {},
     setInterval: () => 1,
     clearInterval() {},
@@ -211,6 +226,35 @@ function browser() {
       return ev.defaultPrevented
     },
     rate: () => localStorage.getItem("read-aloud-rate"),
+    flashes,
+    htmlClasses,
+    /**
+     * A finger tap on the article at x (the screen is 400 wide), on the paragraph of sentence `on`
+     * (1-based) if given; returns whether the player took it (no click follows then).
+     */
+    tap(x, { y = 300, move = 0, on = 0 } = {}) {
+      const t = { clientX: x, clientY: y }
+      const start = new Event("touchstart")
+      Object.defineProperty(start, "touches", { value: [t] })
+      article.dispatchEvent(start)
+      const end = new Event("touchend", { cancelable: true })
+      Object.defineProperties(end, {
+        changedTouches: { value: [{ clientX: x + move, clientY: y }] },
+        target: { value: { closest: () => null } },
+      })
+      article.dispatchEvent(end)
+      if (!end.defaultPrevented) api.clickArticle(on) // the browser's click after a tap
+      return end.defaultPrevented
+    },
+    /** A click on the article, on the paragraph of sentence n (1-based), or on nothing. */
+    clickArticle(n = 0) {
+      const block = n ? article.querySelectorAll()[n - 1] : null
+      const ev = new Event("click")
+      Object.defineProperty(ev, "target", {
+        value: { closest: (sel) => (sel.startsWith("h1") && block ? block : null) },
+      })
+      article.dispatchEvent(ev)
+    },
     /** The engine finishes the current sentence (onend). */
     finish() {
       const u = synth.current
@@ -485,4 +529,77 @@ test("keys: not taken with Ctrl/Cmd/Alt, while typing, or after another page", (
   b.key("p")
   b.key("ArrowRight")
   assert.equal(b.playingText(), "b/two mondat 2.")
+})
+
+// ---- touch: double tap left / right ---------------------------------------------------------
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+test("touch: while playing, a double tap on the left / right goes back / on a sentence", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.press("next")
+  b.press("next")
+  assert.equal(b.playingText(), "a/one mondat 3.")
+  assert.ok(b.htmlClasses.has("ra-playing"), "no double-tap zoom while playing")
+  b.tap(350)
+  assert.equal(b.tap(352), true)
+  assert.equal(b.playingText(), "a/one mondat 4.")
+  b.tap(40)
+  assert.equal(b.tap(42), true)
+  b.tap(40)
+  b.tap(40)
+  assert.equal(b.playingText(), "a/one mondat 2.")
+  assert.deepEqual(b.flashes, ["ra-flash ra-flash-next", "ra-flash ra-flash-prev", "ra-flash ra-flash-prev"])
+})
+
+test("touch: the middle, a swipe, taps far apart, or a paused player do nothing", async () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.tap(350)
+  assert.equal(b.tap(350), false, "paused: the page behaves as usual")
+  assert.ok(!b.htmlClasses.has("ra-playing"))
+  b.press("toggle")
+  b.tap(200)
+  b.tap(200) // middle
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  b.tap(350, { move: 60 }) // a swipe, not a tap
+  b.tap(350)
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  await wait(350)
+  b.tap(350)
+  await wait(350) // too slow for a double tap
+  b.tap(350)
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  b.press("toggle")
+  assert.ok(!b.htmlClasses.has("ra-playing"))
+})
+
+test("touch: a single tap on a sentence still jumps there, after the double-tap window", async () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.tap(300, { on: 6 }) // the jump waits: it could still become a double tap
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  await wait(350)
+  assert.equal(b.playingText(), "a/one mondat 6.")
+})
+
+test("touch: a double tap cancels the pending single-tap jump", async () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.tap(350, { on: 8 }) // the first tap's click lands on sentence 8...
+  b.tap(352) // ...but the second makes it a double tap: next sentence instead
+  await wait(350)
+  assert.equal(b.playingText(), "a/one mondat 2.")
+})
+
+test("a mouse click while playing still jumps at once", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.clickArticle(5)
+  assert.equal(b.playingText(), "a/one mondat 5.")
 })
