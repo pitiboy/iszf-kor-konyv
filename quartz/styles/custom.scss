@@ -536,12 +536,21 @@ article .topic-units {
   margin: 2rem 0 0;
   font-size: 0.9rem;
   color: var(--gray);
+
+  .rp-status {
+    margin-right: auto;
+  }
 }
 
-.rp-status {
+// the copy under the title: quieter and tighter than the one at the end of the text
+.rp-controls-top {
   margin: -0.4rem 0 1rem;
   font-size: 0.85rem;
-  color: var(--gray);
+
+  .rp-btn {
+    font-size: 0.8rem;
+    padding: 0.2rem 0.6rem;
+  }
 }
 
 .rp-btn {

@@ -133,14 +133,18 @@ async function init(ev?: CustomEventMap["nav"]) {
   bar.id = "rp-bar"
   const book = el("div", "rp-book")
   book.id = "rp-book"
-  const controls = el("div", "rp-controls")
-  // The page's status goes under its title: at the end of the text (with the buttons) the reader
-  // could only see it by scrolling there, which itself makes the page 100%.
-  const status = el("div", "rp-status")
-  const markBtn = el("button", "rp-btn", "Olvasottnak jelölöm")
-  const resetBtn = el("button", "rp-btn", "Visszaállítom ezt az oldalt")
-  for (const b of [markBtn, resetBtn]) b.type = "button"
-  controls.append(markBtn, resetBtn)
+  // The page's status and buttons, twice: under the title, so they can be seen without scrolling
+  // (reaching the end of the text is itself what makes a page 100%), and at the end of the text.
+  const makeControls = (where: "top" | "bottom") => {
+    const box = el("div", `rp-controls rp-controls-${where}`)
+    const status = el("span", "rp-status")
+    const mark = el("button", "rp-btn", "Olvasottnak jelölöm")
+    const reset = el("button", "rp-btn", "Visszaállítom ezt az oldalt")
+    mark.type = reset.type = "button"
+    box.append(status, mark, reset)
+    return { box, status, mark, reset }
+  }
+  const panels = [makeControls("top"), makeControls("bottom")]
   let topicBox: HTMLElement | undefined
   let homeBox: HTMLElement | undefined
 
@@ -152,8 +156,7 @@ async function init(ev?: CustomEventMap["nav"]) {
   cleanups.push(() => {
     bar.remove()
     book.remove()
-    controls.remove()
-    status.remove()
+    for (const panel of panels) panel.box.remove()
     topicBox?.remove()
     homeBox?.remove()
   })
@@ -161,11 +164,12 @@ async function init(ev?: CustomEventMap["nav"]) {
   if (info && article) {
     const h1 = article.querySelector("h1")
     const heading = h1?.closest(".el-h1") ?? h1
-    if (heading) heading.insertAdjacentElement("afterend", status)
-    else article.prepend(status)
+    const [top, bottom] = panels
+    if (heading) heading.insertAdjacentElement("afterend", top.box)
+    else article.prepend(top.box)
     const nav = article.querySelector("nav.page-nav")
-    if (nav) nav.insertAdjacentElement("beforebegin", controls)
-    else article.append(controls)
+    if (nav) nav.insertAdjacentElement("beforebegin", bottom.box)
+    else article.append(bottom.box)
   }
 
   const topicFolder = /^([^/]+)\/index$/.exec(slug)?.[1]
@@ -237,9 +241,11 @@ async function init(ev?: CustomEventMap["nav"]) {
       bar.style.width = `${depth}%`
       bar.dataset.status = st
       const label = { unread: "Nem olvastad", started: "Elkezdted", done: "Elolvastad" }[st]
-      status.textContent = `${label} · ${rec.maxScroll}% · ${formatDuration(rec.activeMs)}`
-      markBtn.hidden = st === "done"
-      resetBtn.hidden = st === "unread" && !rec.manual
+      for (const panel of panels) {
+        panel.status.textContent = `${label} · ${rec.maxScroll}% · ${formatDuration(rec.activeMs)}`
+        panel.mark.hidden = st === "done"
+        panel.reset.hidden = st === "unread" && !rec.manual
+      }
     }
 
     if (topicBox && topicFolder) {
@@ -414,29 +420,33 @@ async function init(ev?: CustomEventMap["nav"]) {
       save()
     })
 
-    markBtn.addEventListener("click", () => {
+    const markRead = () => {
       if (!rec) return
       rec.manual = true
       rec.updatedAt = Date.now()
       dirty = true
       save()
       render()
-    })
-    resetBtn.addEventListener("click", () => {
+    }
+    const resetPage = () => {
       rec = newRecord(Date.now())
       store.pages[slug] = rec
       depth = 0
       dirty = true
       save()
-      // The button sits at the end of the text, where depth is 100%: measuring here would undo
-      // the reset at once. Start the page over: back to the top, and measure once that settles.
+      // Pressed at the end of the text, where depth is 100%, measuring there would undo the reset
+      // at once. Start the page over: back to the top, and measure once that settles.
       settled = false
       window.scrollTo({ top: 0 })
       settleSoon()
       render()
       // the read-aloud player starts over at sentence 1 too
       window.dispatchEvent(new CustomEvent("iszf:reading-progress-reset", { detail: { slug } }))
-    })
+    }
+    for (const panel of panels) {
+      panel.mark.addEventListener("click", markRead)
+      panel.reset.addEventListener("click", resetPage)
+    }
   }
 
   // other tabs: refresh the numbers
