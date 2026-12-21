@@ -26,6 +26,8 @@ import {
 const RESUME_KEY = "iszf-reading-resume"
 const TICK_MS = 1000
 const SAVE_EVERY_TICKS = 5
+/** Scroll quiet for this long after a page is shown: its positions are the reader's own. */
+const SETTLE_MS = 250
 
 let manifestPromise: Promise<Manifest | null> | undefined
 let generation = 0
@@ -293,8 +295,27 @@ async function init(ev?: CustomEventMap["nav"]) {
     return readDepth(window.innerHeight, a.top, end)
   }
 
+  // After an SPA nav, Quartz scrolls the new page to the top, smoothly (html has
+  // scroll-behavior: smooth), starting from where the reader was on the page they left. Until
+  // that scroll stops, the positions belong to the old page, and measuring them marked every
+  // page 100% at once. So depth is measured only once scrolling has been quiet for SETTLE_MS.
+  let settled = false
+  let settleTimer = 0
+  const settleSoon = () => {
+    clearTimeout(settleTimer)
+    settleTimer = window.setTimeout(() => {
+      settled = true
+      update()
+    }, SETTLE_MS)
+  }
+  cleanups.push(() => clearTimeout(settleTimer))
+
   function update() {
     if (!info || !rec) return
+    if (!settled) {
+      render()
+      return
+    }
     depth = measure()
     if (depth > rec.maxScroll) {
       const before = statusOf(rec, words)
@@ -316,6 +337,7 @@ async function init(ev?: CustomEventMap["nav"]) {
     }
     const onScroll = () => {
       touch()
+      if (!settled) return settleSoon()
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -431,6 +453,7 @@ async function init(ev?: CustomEventMap["nav"]) {
   }
 
   const resumePos = rec?.pos ?? 0
+  settleSoon()
   update()
   if (!info) render()
 
