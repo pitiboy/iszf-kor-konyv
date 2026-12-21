@@ -134,11 +134,13 @@ async function init(ev?: CustomEventMap["nav"]) {
   const book = el("div", "rp-book")
   book.id = "rp-book"
   const controls = el("div", "rp-controls")
-  const status = el("span", "rp-status")
+  // The page's status goes under its title: at the end of the text (with the buttons) the reader
+  // could only see it by scrolling there, which itself makes the page 100%.
+  const status = el("div", "rp-status")
   const markBtn = el("button", "rp-btn", "Olvasottnak jelölöm")
   const resetBtn = el("button", "rp-btn", "Visszaállítom ezt az oldalt")
   for (const b of [markBtn, resetBtn]) b.type = "button"
-  controls.append(status, markBtn, resetBtn)
+  controls.append(markBtn, resetBtn)
   let topicBox: HTMLElement | undefined
   let homeBox: HTMLElement | undefined
 
@@ -151,11 +153,16 @@ async function init(ev?: CustomEventMap["nav"]) {
     bar.remove()
     book.remove()
     controls.remove()
+    status.remove()
     topicBox?.remove()
     homeBox?.remove()
   })
 
   if (info && article) {
+    const h1 = article.querySelector("h1")
+    const heading = h1?.closest(".el-h1") ?? h1
+    if (heading) heading.insertAdjacentElement("afterend", status)
+    else article.prepend(status)
     const nav = article.querySelector("nav.page-nav")
     if (nav) nav.insertAdjacentElement("beforebegin", controls)
     else article.append(controls)

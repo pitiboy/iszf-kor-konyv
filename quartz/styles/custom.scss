@@ -536,10 +536,12 @@ article .topic-units {
   margin: 2rem 0 0;
   font-size: 0.9rem;
   color: var(--gray);
+}
 
-  .rp-status {
-    margin-right: auto;
-  }
+.rp-status {
+  margin: -0.4rem 0 1rem;
+  font-size: 0.85rem;
+  color: var(--gray);
 }
 
 .rp-btn {
