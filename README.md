@@ -52,6 +52,8 @@ Keyboard shortcuts (the player's "?" button or the `?` key lists them): `p` play
 
 On touch screens, while it plays, a swipe left goes to the next sentence and a swipe right to the previous one (only clearly sideways swipes, not from the screen's edge, where the browser has its back gesture, and not on tables or code, which scroll sideways themselves); a double tap on the left / right of the text goes to the previous / next sentence (a short ⏮ / ⏭ shows where), the middle does nothing. The "?" dialog lists these too. A single tap on a sentence still jumps there, a moment later, so that a double tap can cancel it. While playing, the text has `touch-action: manipulation`, so a double tap does not zoom (pinch still does).
 
+While it speaks, the player keeps the screen on (Screen Wake Lock), because on a phone a locked screen stops the speech too. The lock is let go on pause, at the end of the page and on leaving it, and asked for again when the page comes back to the front while still playing. It needs a secure context: it works on the https site and on `localhost`, not on a phone opening the dev server by its LAN address (`http://192.168…`); there the player works as before and the screen may sleep.
+
 It is a local Quartz plugin in `plugins/read-aloud` (plain JS, no build step): `dist/index.js` is the component, `dist/read-aloud.client.js` the browser part, `dist/read-aloud.css` the styles. The voice depends on the reader's device: Edge's "Natural" voices (Noémi, Tamás) and Apple's Hungarian voices sound best; the player prefers a natural voice when there is one.
 
 Preview: `npm run dev`, then open a unit's page.
