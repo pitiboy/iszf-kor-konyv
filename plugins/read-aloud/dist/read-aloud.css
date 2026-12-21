@@ -1,0 +1,238 @@
+.read-aloud {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  position: fixed;
+  left: 50%;
+  bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 40;
+  margin: 0;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 999px;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  background: var(--light);
+  box-shadow: 0 10px 28px rgba(31, 53, 80, 0.14);
+  font-family: var(--bodyFont);
+  font-size: 0.9rem;
+  color: var(--darkgray);
+}
+:root[saved-theme="dark"] .read-aloud {
+  background: #18222e;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.read-aloud[hidden] {
+  display: none;
+}
+html:has(.read-aloud:not([hidden])) {
+  scroll-padding-bottom: var(--read-aloud-space, 5.5rem);
+}
+body:has(.read-aloud:not([hidden])) .page {
+  padding-bottom: var(--read-aloud-space, 5.5rem);
+}
+.read-aloud .ra-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--darkgray);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.read-aloud .ra-btn:hover,
+.read-aloud .ra-btn:focus-visible {
+  background: var(--highlight);
+  color: var(--secondary);
+}
+.read-aloud .ra-toggle {
+  background: var(--secondary);
+  color: var(--light);
+}
+.read-aloud .ra-toggle:hover,
+.read-aloud .ra-toggle:focus-visible {
+  background: var(--tertiary);
+  color: var(--light);
+}
+.read-aloud:not(.is-playing) .ra-prev,
+.read-aloud:not(.is-playing) .ra-repeat,
+.read-aloud:not(.is-playing) .ra-next {
+  opacity: 0.6;
+}
+.read-aloud select {
+  border: 1px solid var(--lightgray);
+  border-radius: 0.4rem;
+  background: var(--light);
+  color: var(--darkgray);
+  font: inherit;
+  padding: 0.1rem 0.3rem;
+  max-width: 10rem;
+}
+.read-aloud .ra-voice[hidden] {
+  display: none;
+}
+.read-aloud .ra-status {
+  color: var(--gray);
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.3rem;
+}
+.read-aloud .ra-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.read-aloud.no-hu-voice .ra-status::after {
+  content: " · nincs magyar hang a böngészőben";
+}
+@media (max-width: 800px) {
+  .read-aloud {
+    gap: 0.15rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.85rem;
+  }
+  .read-aloud .ra-btn {
+    width: 1.85rem;
+    height: 1.85rem;
+    font-size: 0.9rem;
+  }
+  .read-aloud select {
+    max-width: 4.5rem;
+    padding: 0.05rem 0.15rem;
+  }
+  .read-aloud .ra-status {
+    padding: 0 0.15rem;
+  }
+  .read-aloud.no-hu-voice .ra-status::after {
+    content: none;
+  }
+}
+::highlight(read-aloud) {
+  background-color: var(--textHighlight);
+  color: inherit;
+}
+.read-aloud .ra-help {
+  font-size: 0.85rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--lightgray);
+  opacity: 0.8;
+}
+/* keyboard shortcuts dialog ("?") */
+.read-aloud dialog.ra-keys {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 4rem);
+  padding: 1.25rem 1.5rem 1rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 0.8rem;
+  background: var(--light);
+  color: var(--darkgray);
+  font-family: var(--bodyFont);
+  font-size: 0.95rem;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+:root[saved-theme="dark"] .read-aloud dialog.ra-keys {
+  background: #18222e;
+}
+.read-aloud dialog.ra-keys::backdrop {
+  background: rgba(10, 16, 24, 0.55);
+}
+.read-aloud dialog.ra-keys h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  color: var(--dark);
+}
+.read-aloud dialog.ra-keys h3 {
+  margin: 1.1rem 0 0.4rem;
+  font-size: 0.95rem;
+  color: var(--dark);
+}
+.read-aloud dialog.ra-keys table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.read-aloud dialog.ra-keys td {
+  padding: 0.4rem 0.25rem;
+  border-top: 1px solid var(--lightgray);
+}
+.read-aloud dialog.ra-keys td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.read-aloud dialog.ra-keys kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--lightgray);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  font-family: var(--codeFont);
+  font-size: 0.85em;
+  text-align: center;
+  color: var(--dark);
+}
+.read-aloud dialog.ra-keys form {
+  margin: 0.9rem 0 0;
+  text-align: right;
+}
+.read-aloud .ra-keys-close {
+  font: inherit;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--darkgray);
+  cursor: pointer;
+}
+/* while playing, a double tap on the text steps a sentence: no double-tap zoom (pinch still works) */
+html.ra-playing article {
+  touch-action: manipulation;
+}
+.ra-flash {
+  position: fixed;
+  top: 40%;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: rgba(10, 16, 24, 0.55);
+  color: #fff;
+  font-size: 1.8rem;
+  pointer-events: none;
+  animation: ra-flash 650ms ease-out forwards;
+}
+.ra-flash-prev {
+  left: 12%;
+}
+.ra-flash-next {
+  right: 12%;
+}
+@keyframes ra-flash {
+  from {
+    opacity: 1;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra-flash {
+    animation-duration: 1ms;
+    animation-delay: 500ms;
+  }
+}

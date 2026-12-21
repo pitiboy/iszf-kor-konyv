@@ -59,13 +59,32 @@ open ~/iszf-tts/samples
 
 Options: `--paragraph 3` (only that prose paragraph, from 1; default is the whole file), `--voice hu_HU-imre-medium` (one voice instead of all three), `--speed 1.0` (default 0.9, a little slower than Piper's own pace), `--out DIR`. The first run downloads each voice (about 60 MB) into `~/iszf-tts/voices`. The samples and the text that was read go to `~/iszf-tts/samples`, outside the repo: audio made from the text must not be committed either.
 
+## Read-aloud player (experiment)
+
+Content pages get a floating player at the bottom of the screen, so the controls stay visible while reading: play/pause, previous/next sentence, repeat the current sentence, speed, and a voice picker when the browser has more than one Hungarian voice. It reads the page sentence by sentence with the browser's own speech synthesis (Web Speech API) and highlights the sentence being read; while it plays, clicking a sentence jumps there. Footnote markers, footnotes and the prev/next cards are skipped.
+
+On the internal variant it works together with reading progress through window events: while speaking it sends `iszf:reader-active` (listening counts as active reading time; the auto-scroll still grows the scroll depth), and after each sentence `iszf:read-aloud` with the page's slug, which reading progress stores as that page's read-aloud cursor (`aloud`, the last finished sentence; events naming another page are dropped).
+
+Where play starts: every page visit, SPA navigation included, starts at sentence 1, unless *this* page has a stored cursor; then it continues after it ("Felolvasás folytatása"). A page listened to the end, or marked read by hand, starts over. Scroll depth never picks the sentence. The cursor is read once per visit, on the first play; pause/play after that stays on the same sentence (pause cancels the speech and keeps the index). "Visszaállítom ezt az oldalt" scrolls the page back to the top and puts the player back to sentence 1 (if it is playing, it reads on from there). The behaviour is tested in `scripts/read-aloud.test.mjs` by running the player in a fake browser.
+
+Keyboard shortcuts (the player's "?" button or the `?` key lists them): `p` play/pause, `←`/`→` previous/next sentence, `r` repeat, `0` the start of the text, `1`–`9` 10–90% of the text, `<`/`>` slower/faster. They are ignored with Ctrl/Cmd/Alt (browser zoom and tab switching keep working) and while typing.
+
+On touch screens, while it plays, a swipe left goes to the next sentence and a swipe right to the previous one (only clearly sideways swipes, not from the screen's edge, where the browser has its back gesture, and not on tables or code, which scroll sideways themselves); a double tap on the left / right of the text goes to the previous / next sentence (a short ⏮ / ⏭ shows where), the middle does nothing. The "?" dialog lists these too. A single tap on a sentence still jumps there, a moment later, so that a double tap can cancel it. While playing, the text has `touch-action: manipulation`, so a double tap does not zoom (pinch still does).
+
+While it speaks, the player keeps the screen on (Screen Wake Lock), because on a phone a locked screen stops the speech too. The lock is let go on pause, at the end of the page and on leaving it, and asked for again when the page comes back to the front while still playing. It needs a secure context: it works on the https site and on `localhost`, not on a phone opening the dev server by its LAN address (`http://192.168…`); there the player works as before and the screen may sleep.
+
+It is a local Quartz plugin in `plugins/read-aloud` (plain JS, no build step): `dist/index.js` is the component, `dist/read-aloud.client.js` the browser part, `dist/read-aloud.css` the styles. The voice depends on the reader's device: Edge's "Natural" voices (Noémi, Tamás) and Apple's Hungarian voices sound best; the player prefers a natural voice when there is one.
+
+Preview: `npm run dev`, then open a unit's page.
+
 ## Layout
 
 - `quartz/`, `quartz.ts`, `quartz.config.yaml`: Quartz v5 (MIT) and its configuration
 - `scripts/prepare-content.mjs`: builds the Quartz input for one variant from the content repo
 - `scripts/check-content.mjs`: validates links, frontmatter, footnotes and URL collisions
 - `scripts/tts-sample.mjs`: local read-aloud sample with Piper (experiment)
-- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too)
+- `plugins/read-aloud/`: read-aloud player (local Quartz plugin)
+- `.github/workflows/build-deploy.yml`: build and deploy (the content repo calls it too) – see [docs/BUILD-AND-DEPLOY.md](docs/BUILD-AND-DEPLOY.md)
 - `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`: rules for AI agents
 
 ## Deployment setup (once)
@@ -75,6 +94,10 @@ Options: `--paragraph 3` (only that prose paragraph, from 1; default is the whol
 3. **Cloudflare Access.** Zero Trust → Access → Applications → Self-hosted, public hostnames (custom input) `iszf-kor-konyv-belso.pages.dev` and `*.iszf-kor-konyv-belso.pages.dev`, an Allow policy listing the permitted emails, login with One-time PIN. The Pages project must exist first.
 
 Without the secrets the build still runs and the deploy is skipped; the site is then downloadable as a workflow artifact.
+
+### Preview deploy
+
+*Actions → Preview deploy → Run workflow* builds any code ref and any content ref (branch, tag or full SHA) for one variant and deploys it as a Cloudflare Pages **preview**, never to production. The URL (`https://preview-<name>.<project>.pages.dev`) is in the run summary. Internal previews stay behind Cloudflare Access through the `*.iszf-kor-konyv-belso.pages.dev` hostname.
 
 ## Tasks
 
