@@ -421,8 +421,13 @@ async function init(ev?: CustomEventMap["nav"]) {
       depth = 0
       dirty = true
       save()
-      update()
-      // the player shows where it would continue: tell it this page starts over
+      // The button sits at the end of the text, where depth is 100%: measuring here would undo
+      // the reset at once. Start the page over: back to the top, and measure once that settles.
+      settled = false
+      window.scrollTo({ top: 0 })
+      settleSoon()
+      render()
+      // the read-aloud player starts over at sentence 1 too
       window.dispatchEvent(new CustomEvent("iszf:reading-progress-reset", { detail: { slug } }))
     })
   }

@@ -352,10 +352,14 @@
       reserveSpace(root)
     }
     const onResize = () => reserveSpace(root)
-    // "Reset this page" in reading progress: start over, unless we are mid-listen.
+    // "Reset this page" in reading progress: back to sentence 1; if playing, read on from there.
     const onProgressReset = (e) => {
-      if (e.detail?.slug !== pageSlug || playing) return
+      if (e.detail?.slug !== pageSlug) return
       index = 0
+      if (playing) {
+        speak(root)
+        return
+      }
       startedThisVisit = false
       setUI(root)
     }

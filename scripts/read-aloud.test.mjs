@@ -342,6 +342,22 @@ test("resetting the page in reading progress makes the player start over", () =>
   assert.equal(b.playingText(), "a/one mondat 1.")
 })
 
+test("resetting the page while listening jumps back to sentence 1 and reads on", () => {
+  const b = browser()
+  b.nav("a/one", 10)
+  b.press("toggle")
+  b.finish()
+  b.finish()
+  const old = b.synth.current
+  assert.equal(old.text, "a/one mondat 3.")
+  b.resetPage("a/one")
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  old.onend?.() // the cancelled sentence must not move the cursor
+  assert.equal(b.playingText(), "a/one mondat 1.")
+  b.finish()
+  assert.equal(b.playingText(), "a/one mondat 2.")
+})
+
 test("finishing the page goes back to sentence 1 and the last event is the last sentence", () => {
   const b = browser()
   b.nav("a/one", 2)
